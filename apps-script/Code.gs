@@ -43,7 +43,7 @@ function sourceSql(day){
   "WHEN REGEXP_CONTAINS(REGEXP_REPLACE(COALESCE(x,''),'[^0-9]',''),'^8[0-9]{8,11}$') THEN CONCAT('62',REGEXP_REPLACE(x,'[^0-9]',''))",
  'ELSE NULL END);',
  'CREATE TEMP TABLE hifi_population AS','WITH'].join('\n');
- sql=sql.replace(/\nWITH\s*\n/,'\n'+head+'\n');
+ sql=sql.replace(/\nWITH\s*\n/,()=> '\n'+head+'\n');
  const tail=[
  'WITH eligible AS (SELECT CAST(ba_norm AS STRING) customer_id,TRIM(CAST(asset_name AS STRING)) customer_name,',
  'COALESCE(hifi_phone(CAST(phone_num AS STRING)),hifi_phone(CAST(phone_num_2 AS STRING))) phone_number FROM hifi_population)',

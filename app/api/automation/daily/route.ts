@@ -90,7 +90,7 @@ export async function POST(req:NextRequest){
    const {error}=await db.from('hifi_bulk_batches').insert({job_id:job.id,batch_index:index,customers:mapped})
    if(error?.code==='23505'){
     const existing=await db.from('hifi_bulk_batches').select('customers').eq('job_id',job.id).eq('batch_index',index).single()
-    if(existing.error||JSON.stringify(existing.data?.customers)!==JSON.stringify(mapped))return fail('Batch content mismatch. Stop and reconcile before rerunning',409)
+    if(existing.error||!Array.isArray(existing.data?.customers)||existing.data.customers.length!==mapped.length||existing.data.customers.some((c:Customer,i:number)=>c.customer_id!==mapped[i].customer_id||c.customer_name!==mapped[i].customer_name||c.phone_number!==mapped[i].phone_number))return fail('Batch content mismatch. Stop and reconcile before rerunning',409)
     return NextResponse.json({ok:true,already_uploaded:true},{headers:noStore})
    }
    if(error)throw Error(error.message)

@@ -20,6 +20,8 @@ export async function POST(req: NextRequest) {
     const notes = typeof details === 'string' ? details.trim() : null
     if (notes && notes.length > 500)
       return NextResponse.json({ error: 'Rincian jawaban maksimal 500 karakter.' }, { status: 400, headers: noStore })
+    if (reason === 'moving_location' && (!notes || notes.length < 3))
+      return NextResponse.json({ error: 'Mohon isi lokasi tujuan pindah (3–500 karakter).' }, { status: 400, headers: noStore })
     if (reason === 'other' && (!notes || notes.length < 3))
       return NextResponse.json({ error: 'Mohon isi alasan (3–500 karakter).' }, { status: 400, headers: noStore })
     if (reason === 'network_issue' && !['Butuh bantuan internet: Ya', 'Butuh bantuan internet: Tidak'].includes(notes || ''))

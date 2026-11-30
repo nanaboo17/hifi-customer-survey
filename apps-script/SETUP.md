@@ -56,7 +56,7 @@ Before scheduling:
 2. Verify the migration tables and the existing survey invitations/responses work.
 3. In Apps Script, run `runDaily` manually once and authorize Google access.
 4. Open the Apps Script **Executions** view. The process saves its current phase and pagination state in Script Properties as `HIFI_DAILY_STATE`. A continuation trigger resumes incomplete runs.
-5. Open `https://hifi-customer-survey.nanastudyonly.workers.dev/dashboard`, choose the **H-1 BigQuery data date** printed in the execution log, and confirm the campaign count and downloaded KATA file.
+5. Open `https://hifi-customer-survey.nanastudyonly.workers.dev/dashboard`, choose the **execution date (today, WIB)**; the campaign card shows its **H-1 BigQuery data date**, and confirm the campaign count and downloaded KATA file.
 6. Test several generated survey links with the correct fixed prefix `https://hifi-customer-survey.nanastudyonly.workers.dev/s/` before sending any real campaign.
 7. Confirm the survey response is visible in the dashboard under its **submission date**, which can differ from the campaign date.
 8. Only after the test passes, run `installDailyTrigger` once. It creates the daily trigger at approximately **07:00 WIB** (the exact minute is not guaranteed).
@@ -75,7 +75,7 @@ Before scheduling:
 
 ## 6. What the dashboard currently reports
 
-- **Campaign**: Automated campaigns are grouped by `campaign_date = BigQuery window_end`; manual uploads by their creation date in Jakarta time.
+- **Campaign**: Automated campaigns are displayed under **execution date (WIB)**, calculated as `campaign_date + 1 day`; the stored `campaign_date` is **BigQuery H-1 `window_end`**. Manual uploads are grouped by creation date (WIB).
 - **Customer answers**: grouped by response submission date in Jakarta time, with downloadable CSV parts.
 - **Cohort attribution**: associating a response with a *particular* campaign cohort (rather than by submission day) remains a separate reporting enhancement. Invitations may be reused across days, so do not assume every response belongs to the most recently created campaign.
 

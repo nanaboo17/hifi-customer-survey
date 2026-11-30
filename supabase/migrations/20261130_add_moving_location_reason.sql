@@ -18,6 +18,7 @@ ALTER TABLE public.survey_responses ADD CONSTRAINT survey_responses_selected_rea
  'Kendala Internet',
  'Penggunaan Internet Berkurang',
  'Sedang / Berencana Liburan di Bulan Desember',
+ 'Sedang Liburan',
  'Tidak Ada Kendala',
  'Pindah Lokasi'
  )

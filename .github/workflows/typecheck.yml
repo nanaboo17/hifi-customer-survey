@@ -14,3 +14,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: cp apps-script/Code.gs /tmp/hifi-appscript.js && node --check /tmp/hifi-appscript.js

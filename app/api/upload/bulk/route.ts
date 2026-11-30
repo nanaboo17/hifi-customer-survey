@@ -7,11 +7,11 @@ import { staff, originOK, encrypt, decrypt } from '@/lib/upload-security'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control': 'no-store' }
-const KATA_HEADER = 'country_code,whatsapp_number,contact_name,header_type,header_text/link,body1_type,body1_text,body2_type,body2_text,cta_website_variable'
+const KATA_HEADER = 'phone_number,header_type,header_text/link,body1_type,body1_text,body2_type,body2_text,cta_website_variable'
 type Customer = { customer_id: string; customer_name: string; phone_number: string }
 const quoted = (s: string) => '"' + (/^[=+@\-\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"'
 const rowCsv = (c: Customer, phone: string, token: string, image: string) =>
-  ['62',phone.slice(2),c.customer_name,'image',image,'text',c.customer_name,'text',c.customer_id,token].map(quoted).join(',')
+  [phone,'image',image,'text',c.customer_name,'text',c.customer_id,token].map(quoted).join(',')
 const normalizePhone = (v: string) => {
  const d = v.replace(/\D/g, '')
  const p = d.startsWith('0') ? '62'+d.slice(1) : d.startsWith('8') ? '62'+d : d

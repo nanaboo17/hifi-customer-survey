@@ -3,12 +3,12 @@ Properties: BIGQUERY_PROJECT_ID, BIGQUERY_LOCATION, POPULATION_SQL_FILE_ID,
 HIFI_API_BASE, DAILY_INGEST_TOKEN, BULK_WORKER_TOKEN, KATA_HEADER_IMAGE_URL.
 Upload the original population_query.sql to Google Drive; configure its Drive file ID.
 */
-const KEY='HIFI_DAILY_STATE',DONE='HIFI_LAST_COMPLETE';
+const KEY='HIFI_DAILY_STATE',DONE='HIFI_LAST_COMPLETE',FAILS='HIFI_DAILY_FAILURES';
 function setting(k){const v=PropertiesService.getScriptProperties().getProperty(k);if(!v)throw Error('Missing '+k);return v;}
 function state(){const v=PropertiesService.getScriptProperties().getProperty(KEY);return v?JSON.parse(v):null;}
-function save(x){PropertiesService.getScriptProperties().setProperty(KEY,JSON.stringify(x));}
+function save(x){const p=PropertiesService.getScriptProperties();p.setProperty(KEY,JSON.stringify(x));p.deleteProperty(FAILS);}
 function next(){if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='resumeDaily'))ScriptApp.newTrigger('resumeDaily').timeBased().after(60000).create();}
-function finished(s){const p=PropertiesService.getScriptProperties();p.setProperty(DONE,s.date);p.deleteProperty(KEY);ScriptApp.getProjectTriggers().forEach(t=>{if(t.getHandlerFunction()==='resumeDaily')ScriptApp.deleteTrigger(t)});Logger.log('Completed '+s.date+' customers='+s.total);}
+function finished(s){const p=PropertiesService.getScriptProperties();p.setProperty(DONE,s.date);p.deleteProperty(KEY);p.deleteProperty(FAILS);ScriptApp.getProjectTriggers().forEach(t=>{if(t.getHandlerFunction()==='resumeDaily')ScriptApp.deleteTrigger(t)});Logger.log('Completed '+s.date+' customers='+s.total);}
 function installDailyTrigger(){ScriptApp.getProjectTriggers().forEach(t=>{if(['runDaily','resumeDaily'].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t)});ScriptApp.newTrigger('runDaily').timeBased().everyDays(1).atHour(7).inTimezone('Asia/Jakarta').create();}
 function call(path,data,tokenKey){
  const res=UrlFetchApp.fetch(setting('HIFI_API_BASE').replace(/\/$/,'')+path,{method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+setting(tokenKey)},payload:JSON.stringify(data),muteHttpExceptions:true});
@@ -95,10 +95,19 @@ function resumeDaily(){
    }else if(s.phase==='process'){
     const r=call('/api/upload/bulk',{action:'process',job_id:s.job},'BULK_WORKER_TOKEN');
     if(r.complete){finished(s);return;}
+    if(r.processed)PropertiesService.getScriptProperties().deleteProperty(FAILS);
     if(r.busy)break;
    }else throw Error('Unknown phase '+s.phase);
   }
   next();
- }catch(e){Logger.log(String(e));next();throw e;}
+ }catch(e){
+   const p=PropertiesService.getScriptProperties();
+   const failures=Number(p.getProperty(FAILS)||'0')+1;
+   p.setProperty(FAILS,String(failures));
+   Logger.log('HiFi automation failed ('+failures+'/5): '+String(e));
+   if(failures<5)next();
+   else Logger.log('Automatic retries stopped. Fix the issue and run resumeDaily() manually. State is preserved.');
+   throw e;
+  }
  finally{lock.releaseLock();}
 }

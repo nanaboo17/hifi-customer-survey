@@ -30,7 +30,7 @@ function snapshotDate(){
  if(!r.jobComplete)throw Error('H-1 usage metadata job not complete; retry later');
  const row=r.rows&&r.rows[0]&&r.rows[0].f;
  const day=row&&row[0]&&row[0].v,count=row&&row[1]&&Number(row[1].v);
- if(!day||!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))throw Error('Invalid H-1 date');
+ if(!day||!/^\d{4}-\d{2}-\d{2}$/.test(String(day)))throw Error('Invalid H-1 date: '+String(day));
  if(!Number.isFinite(count)||count<=0)throw Error('H-1 usage data is not available for '+day+' (no campaign created)');
  Logger.log('Confirmed H-1 usage data: '+day+' ('+count+' source rows)');
  return day;

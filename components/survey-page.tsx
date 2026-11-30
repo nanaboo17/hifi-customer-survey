@@ -5,8 +5,8 @@ import { REASONS, type Reason } from '@/lib/survey'
 import { StatusView, type LinkProblem } from '@/components/survey/status-view'
 
 export type SurveyStatus = 'valid' | 'demo' | LinkProblem
-type Answers = { ticket: string; freeze: string; other: string }
-const initial: Answers = { ticket: '', freeze: '', other: '' }
+type Answers = { ticket: string; freeze: string; other: string; location: string }
+const initial: Answers = { ticket: '', freeze: '', other: '', location: '' }
 const freezeReasons: Reason[] = ['reduced_usage', 'away_from_home', 'on_holiday']
 const defaultThanks = 'Terima kasih sudah meluangkan waktu. Jawaban Anda membantu kami meningkatkan layanan HiFi.'
 type Language = 'id' | 'en'
@@ -18,6 +18,12 @@ const en: Record<string,string> = {
  'Sedang / Berencana Liburan di Bulan Desember': 'On Holiday / Planning a Holiday in December',
  'Penggunaan Internet Berkurang': 'Reduced Internet Usage',
  'Alasan Lainnya': 'Other Reasons',
+ 'Pindah Lokasi': 'Moving Location',
+ 'Ke mana Anda akan pindah?': 'Where are you moving to?',
+ 'Silakan tuliskan lokasi atau alamat tujuan pindah Anda.': 'Please enter your new location or destination address.',
+ 'Lokasi atau alamat baru': 'New location or address',
+ 'Masukkan lokasi tujuan pindah...': 'Enter your new location...',
+ 'Mohon isi lokasi tujuan pindah (3–500 karakter).': 'Please enter your new location (3–500 characters).',
  'Apa alasan penggunaan internet HiFi Anda sedang berkurang?': 'Why has your HiFi internet usage decreased?',
  'Apakah Anda membutuhkan bantuan terkait koneksi internet?': 'Do you need help with your internet connection?',
  'Apakah Anda ingin mendapatkan informasi tentang Freeze Bill?': 'Would you like more information about Freeze Bill?',
@@ -75,11 +81,12 @@ export default function SurveyPage({ status, token }: { status: SurveyStatus; to
   const survey = status === 'valid' || demo
   const set = (key: keyof Answers, value: string) => { setAnswers(a => ({ ...a, [key]: value })); setError('') }
   const direct = reason === 'no_issue' || reason === 'other'
-  const ready = reason === 'network_issue' ? !!answers.ticket : reason && freezeReasons.includes(reason) ? !!answers.freeze : reason === 'other' ? answers.other.trim().length >= 3 : false
+  const ready = reason === 'network_issue' ? !!answers.ticket : reason && freezeReasons.includes(reason) ? !!answers.freeze : reason === 'other' ? answers.other.trim().length >= 3 : reason === 'moving_location' ? answers.location.trim().length >= 3 : false
   function notes(r: Reason) {
     if (r === 'network_issue') return 'Butuh bantuan internet: ' + answers.ticket
     if (freezeReasons.includes(r)) return 'Minat info Freeze Bill: ' + answers.freeze
     if (r === 'other') return answers.other.trim()
+    if (r === 'moving_location') return answers.location.trim()
     return null
   }
   async function submit(r: Reason) {
@@ -132,14 +139,15 @@ export default function SurveyPage({ status, token }: { status: SurveyStatus; to
         </div>
         <div className="mx-auto min-h-0 w-full max-w-[600px] flex-1 overflow-y-auto px-6 pb-8 pt-3">
           <h1 className="text-[clamp(17px,2.8vh,23px)] font-extrabold leading-snug tracking-tight">
-            {t(step === 1 ? 'Apa alasan penggunaan internet HiFi Anda sedang berkurang?' : reason === 'network_issue' ? 'Apakah Anda membutuhkan bantuan terkait koneksi internet?' : reason === 'other' ? 'Alasan Lainnya' : 'Apakah Anda ingin mendapatkan informasi tentang Freeze Bill?')}
+            {t(step === 1 ? 'Apa alasan penggunaan internet HiFi Anda sedang berkurang?' : reason === 'network_issue' ? 'Apakah Anda membutuhkan bantuan terkait koneksi internet?' : reason === 'other' ? 'Alasan Lainnya' : reason === 'moving_location' ? 'Ke mana Anda akan pindah?' : 'Apakah Anda ingin mendapatkan informasi tentang Freeze Bill?')}
           </h1>
           <p className="mt-2 text-[12px] leading-[1.45] text-[#7a8299]">
-            {t(step === 1 ? 'Pilih satu jawaban yang paling sesuai dengan kondisi Anda.' : reason === 'network_issue' ? 'Tim HiFi dapat membantu melakukan pengecekan koneksi berdasarkan permintaan Anda.' : reason === 'other' ? 'Tuliskan alasan Anda secara singkat.' : 'Freeze Bill merupakan pilihan layanan bagi pelanggan tertentu sesuai ketentuan yang berlaku. Memilih Ya hanya mencatat minat untuk mendapatkan informasi; tagihan tidak otomatis dibekukan.')}
+            {t(step === 1 ? 'Pilih satu jawaban yang paling sesuai dengan kondisi Anda.' : reason === 'network_issue' ? 'Tim HiFi dapat membantu melakukan pengecekan koneksi berdasarkan permintaan Anda.' : reason === 'other' ? 'Tuliskan alasan Anda secara singkat.' : reason === 'moving_location' ? 'Silakan tuliskan lokasi atau alamat tujuan pindah Anda.' : 'Freeze Bill merupakan pilihan layanan bagi pelanggan tertentu sesuai ketentuan yang berlaku. Memilih Ya hanya mencatat minat untuk mendapatkan informasi; tagihan tidak otomatis dibekukan.')}
           </p>
           <div className="mt-3 space-y-2 rounded-2xl bg-[#ed174c] p-3">
             {step === 1 && REASONS.map((item, i) => choice(item.id, t(item.title), reason === item.id, () => choose(item.id), i, reason !== null && reason !== item.id))}
             {step === 1 && reason === 'other' && <div className="rounded-xl bg-white p-3"><label htmlFor="other-reason" className="mb-2 block text-xs font-bold text-[#30202a]">{t("Silakan tuliskan alasan lainnya")}</label><textarea id="other-reason" className={inputStyle} rows={3} maxLength={500} value={answers.other} onChange={e => set('other', e.target.value)} placeholder={t("Ceritakan alasan Anda...")} /><p className="mt-1 text-right text-xs text-[#7a8299]">{answers.other.length}/500</p></div>}
+            {step === 2 && reason === 'moving_location' && <div className="rounded-xl bg-white p-3"><label htmlFor="moving-location" className="mb-2 block text-xs font-bold text-[#30202a]">{t('Lokasi atau alamat baru')}</label><textarea id="moving-location" className={inputStyle} rows={3} maxLength={500} value={answers.location} onChange={e => set('location', e.target.value)} placeholder={t('Masukkan lokasi tujuan pindah...')} required minLength={3} /><p className="mt-1 text-right text-xs text-[#7a8299]">{answers.location.length}/500</p></div>}
             {step === 2 && reason === 'network_issue' && ['Ya', 'Tidak'].map((v, i) => choice(v, t(v === 'Ya' ? 'Ya, saya butuh bantuan' : 'Tidak, terima kasih'), answers.ticket === v, () => set('ticket', v), i, !!answers.ticket && answers.ticket !== v))}
             {step === 2 && reason !== null && freezeReasons.includes(reason) && ['Ya', 'Tidak'].map((v, i) => choice(v, t(v === 'Ya' ? 'Ya, saya ingin informasi Freeze Bill' : 'Tidak, terima kasih'), answers.freeze === v, () => set('freeze', v), i, !!answers.freeze && answers.freeze !== v))}
             {step === 1 && <button type="button" disabled={!reason || busy || (reason === 'other' && !ready)} onClick={() => { if (!reason) return; if (reason === 'no_issue' || reason === 'other') void submit(reason); else setStep(2) }} className="mt-2 flex min-h-[43px] w-full items-center justify-center gap-2 rounded-full bg-[#641634] px-3 text-[13px] font-bold text-white transition hover:bg-[#481026] disabled:cursor-not-allowed disabled:opacity-45">{busy ? <><Loader2 size={17} className="animate-spin" />{t('Mengirim...')}</> : direct ? t('Kirim jawaban') : t('Lanjutkan')}</button>}

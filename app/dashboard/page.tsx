@@ -6,9 +6,14 @@ type Campaign={id:string;file_name:string;created_at:string;campaign_date?:strin
 type Answer={submitted_at:string;selected_reason:string;additional_reason:string|null;customer_id:string}
 type Report={date:string;campaigns:Campaign[];campaigns_truncated:boolean;response_count:number;response_parts:number;recent_answers:Answer[]}
 const localDate=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+const previousDataDate=()=>{
+ const today=localDate()
+ const [y,m,d]=today.split('-').map(Number)
+ return new Date(Date.UTC(y,m-1,d-1)).toISOString().slice(0,10)
+}
 const fmt=(n:number)=>n.toLocaleString('id-ID')
 export default function DailyDashboard(){
- const [date,setDate]=useState('2026-11-30')
+ const [date,setDate]=useState(previousDataDate())
  const [password,setPassword]=useState('')
  const [logged,setLogged]=useState<boolean|null>(null)
  const [report,setReport]=useState<Report|null>(null)
@@ -28,7 +33,7 @@ export default function DailyDashboard(){
   finally{setLoading(false)}
  },[])
  useEffect(()=>{
-  const day=localDate();setDate(day)
+  const day=previousDataDate();setDate(day)
   try{if(localStorage.getItem('hifi_admin_language')==='en')setLanguage('en')}catch{}
   void (async()=>{
    try{const r=await fetch('/api/upload/session',{cache:'no-store'});const data=await r.json();setLogged(!!data.authenticated);if(data.authenticated)await refresh(day)}
@@ -70,7 +75,7 @@ export default function DailyDashboard(){
       <article className="rounded-xl bg-white p-5 shadow-sm"><MessageSquareText className="mb-3 text-[#ed174c]"/><p className="text-xs font-semibold text-[#746879]">{t('Jawaban diterima pada tanggal ini','Responses submitted on this date')}</p><p className="mt-1 text-3xl font-black">{fmt(report?.response_count||0)}</p></article>
      </div>
      <section className="rounded-xl bg-white p-5 shadow-sm">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-black">{t('Download Campaign KATA','KATA Campaign Downloads')}</h2><p className="text-xs text-[#766a78]">{t('Campaign otomatis berdasarkan tanggal data BigQuery; upload manual berdasarkan tanggal dibuat.','Automated campaigns use the BigQuery data date; manual uploads use creation date.')}</p></div></div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-black">{t('Download Campaign KATA','KATA Campaign Downloads')}</h2><p className="text-xs text-[#766a78]">{t('Default H-1 (WIB). Campaign otomatis berdasarkan tanggal data BigQuery; upload manual berdasarkan tanggal dibuat.','Defaults to H-1 (Jakarta time). Automated campaigns use the BigQuery data date; manual uploads use creation date.')}</p></div></div>
       {report?.campaigns.length? <div className="space-y-3">{report.campaigns.map(c=><div key={c.id} className="rounded-lg border border-[#eae1eb] p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="break-all text-sm font-bold">{c.file_name}</p><p className="mt-1 text-xs text-[#796d7c]">{fmt(c.total_customers)} {t('pelanggan','customers')} · {c.source==='bigquery'?t('Otomatis (BigQuery)','Automated (BigQuery)'):t('Manual','Manual')} · {t('Status','Status')}: {c.status}</p></div><div className="flex flex-wrap gap-2">{c.status==='complete'?Array.from({length:c.export_parts},(_,part)=><a key={part} download href={'/api/upload/bulk?mode=export&job='+c.id+'&part='+part} className="inline-flex items-center gap-2 rounded-lg bg-[#26890c] px-3 py-2 text-xs font-bold text-white"><Download size={15}/>KATA {part+1}</a>):<span className="rounded-lg bg-[#f4edf7] px-3 py-2 text-xs font-bold text-[#796d7c]">{t('Belum siap','Not ready')}</span>}</div></div></div>)}</div> : <p className="rounded-lg bg-[#f8f5fa] p-5 text-sm text-[#796d7c]">{t('Belum ada campaign tercatat pada tanggal ini.','No campaign records found for this date.')}</p>}
       {report?.campaigns_truncated&&<p className="mt-3 text-xs text-red-700">{t('Daftar menampilkan maksimal 100 campaign.','Only the first 100 campaigns are shown.')}</p>}
      </section>

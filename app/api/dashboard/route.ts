@@ -22,6 +22,8 @@ export async function GET(req:NextRequest) {
  if(!db)return respondError('Supabase runtime settings are missing',503)
  try{
   const [start,end]=dayWindow(date)
+  // Calendar shows the campaign RUN date (WIB); BigQuery source data is H-1.
+  const sourceDate=new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10)
   const mode=req.nextUrl.searchParams.get('mode')||'summary'
   if(mode==='answers'){
    const part=Number(req.nextUrl.searchParams.get('part')||0)
@@ -46,7 +48,7 @@ export async function GET(req:NextRequest) {
   }
   if(mode!=='summary')return respondError('Unknown mode',400)
   const [dailyJobs,manualJobs,answers,preview]=await Promise.all([
-   db.from('hifi_bulk_jobs').select('id,file_name,created_at,campaign_date,source,total_customers,total_batches,status').eq('campaign_date',date).eq('source','bigquery').order('created_at',{ascending:false}).limit(100),
+   db.from('hifi_bulk_jobs').select('id,file_name,created_at,campaign_date,source,total_customers,total_batches,status').eq('campaign_date',sourceDate).eq('source','bigquery').order('created_at',{ascending:false}).limit(100),
    db.from('hifi_bulk_jobs').select('id,file_name,created_at,campaign_date,source,total_customers,total_batches,status').is('campaign_date',null).gte('created_at',start).lt('created_at',end).order('created_at',{ascending:false}).limit(100),
    db.from('survey_responses').select('id',{head:true,count:'exact'}).gte('submitted_at',start).lt('submitted_at',end),
    db.from('survey_responses').select('submitted_at,selected_reason,additional_reason,survey_invitations!inner(customer_id)').gte('submitted_at',start).lt('submitted_at',end).order('submitted_at',{ascending:false}).limit(20),
@@ -58,7 +60,8 @@ export async function GET(req:NextRequest) {
   if(preview.error)throw Error(preview.error.message)
   return NextResponse.json({
    date,
-   date_semantics:{campaigns:'BigQuery data date for automated runs; creation date (WIB) for manual uploads',responses:'Submitted on selected date (WIB)'},
+   source_date:sourceDate,
+   date_semantics:{campaigns:'Selected date is campaign run date (WIB); automated campaigns use H-1 as BigQuery data date',responses:'Submitted on selected date (WIB)'},
    campaigns:(jobs.data||[]).map(x=>({...x,export_parts:Math.ceil(x.total_batches/50)})),
    campaigns_truncated:(dailyJobs.data||[]).length===100||(manualJobs.data||[]).length===100,
    response_count:answers.count||0,

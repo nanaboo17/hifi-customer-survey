@@ -44,6 +44,16 @@ function sourceSql(day){
  'ELSE NULL END);',
  'CREATE TEMP TABLE hifi_population AS','WITH'].join('\n');
  sql=sql.replace(/\nWITH\s*\n/,()=> '\n'+head+'\n');
+ // Original final SELECT repeats pa_date via p.* and subscriber columns.
+ // The temporary table must contain only the fields needed for KATA.
+ const finalSelect=/SELECT\s+p\.\*,[\s\S]*ORDER BY p\.billing_account\s*;\s*$/;
+ if(!finalSelect.test(sql))throw Error('Final population SELECT not found');
+ sql=sql.replace(finalSelect,()=>[
+  'SELECT p.ba_norm, s.asset_name, s.phone_num, s.phone_num_2',
+  'FROM campaign_population p',
+  'LEFT JOIN subs_latest s ON p.ba_norm = s.ba_norm',
+  'ORDER BY p.ba_norm;'
+ ].join('\n'));
  const tail=[
  'WITH eligible AS (SELECT CAST(ba_norm AS STRING) customer_id,TRIM(CAST(asset_name AS STRING)) customer_name,',
  'COALESCE(hifi_phone(CAST(phone_num AS STRING)),hifi_phone(CAST(phone_num_2 AS STRING))) phone_number FROM hifi_population)',

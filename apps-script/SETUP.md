@@ -1,6 +1,6 @@
 # HiFi Low-Usage Survey — Google Apps Script Setup
 
-The automation code is in [Code.gs](./Code.gs). It automates the previously supplied `population_query.sql` unchanged in eligibility logic, using the latest available usage snapshot (`window_end`). The Google Apps Script wrapper validates a recent data date, projects only the fields needed for HiFi, normalizes phone numbers, and deduplicates by billing account.
+The automation code is in [Code.gs](./Code.gs). It automates the previously supplied `population_query.sql` unchanged in eligibility logic, using the strict previous-day (H-1, Asia/Jakarta) usage snapshot (`window_end`). The Google Apps Script wrapper validates a recent data date, projects only the fields needed for HiFi, normalizes phone numbers, and deduplicates by billing account.
 
 ## 1. Required Supabase migration
 
@@ -56,14 +56,14 @@ Before scheduling:
 2. Verify the migration tables and the existing survey invitations/responses work.
 3. In Apps Script, run `runDaily` manually once and authorize Google access.
 4. Open the Apps Script **Executions** view. The process saves its current phase and pagination state in Script Properties as `HIFI_DAILY_STATE`. A continuation trigger resumes incomplete runs.
-5. Open `https://hifi-customer-survey.nanastudyonly.workers.dev/dashboard`, choose the **BigQuery data date** printed in the execution log, and confirm the campaign count and downloaded KATA file.
+5. Open `https://hifi-customer-survey.nanastudyonly.workers.dev/dashboard`, choose the **H-1 BigQuery data date** printed in the execution log, and confirm the campaign count and downloaded KATA file.
 6. Test several generated survey links with the correct fixed prefix `https://hifi-customer-survey.nanastudyonly.workers.dev/s/` before sending any real campaign.
 7. Confirm the survey response is visible in the dashboard under its **submission date**, which can differ from the campaign date.
 8. Only after the test passes, run `installDailyTrigger` once. It creates the daily trigger at approximately **07:00 WIB** (the exact minute is not guaranteed).
 
 ## 5. Reliability safeguards
 
-- If BigQuery's freshest usage `dt_id` is more than two days old, the run stops rather than silently generating a stale campaign.
+- If BigQuery has **no usage records for yesterday (H-1, WIB)**, the run stops and does not fall back to an older `dt_id`.
 - If the newest usage date was already completed, Apps Script skips it.
 - BigQuery query results are sorted and unique by normalized billing account.
 - Validity: `asset_name` required as customer name; primary `phone_num` preferred, `phone_num_2` fallback; normalized Indonesian WhatsApp phone number required.

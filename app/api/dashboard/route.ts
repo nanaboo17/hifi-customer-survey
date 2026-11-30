@@ -45,19 +45,22 @@ export async function GET(req:NextRequest) {
    })
   }
   if(mode!=='summary')return respondError('Unknown mode',400)
-  const [jobs,answers,preview]=await Promise.all([
-   db.from('hifi_bulk_jobs').select('id,file_name,created_at,total_customers,total_batches,status').gte('created_at',start).lt('created_at',end).order('created_at',{ascending:false}).limit(100),
+  const [dailyJobs,manualJobs,answers,preview]=await Promise.all([
+   db.from('hifi_bulk_jobs').select('id,file_name,created_at,campaign_date,source,total_customers,total_batches,status').eq('campaign_date',date).eq('source','bigquery').order('created_at',{ascending:false}).limit(100),
+   db.from('hifi_bulk_jobs').select('id,file_name,created_at,campaign_date,source,total_customers,total_batches,status').is('campaign_date',null).gte('created_at',start).lt('created_at',end).order('created_at',{ascending:false}).limit(100),
    db.from('survey_responses').select('id',{head:true,count:'exact'}).gte('submitted_at',start).lt('submitted_at',end),
    db.from('survey_responses').select('submitted_at,selected_reason,additional_reason,survey_invitations!inner(customer_id)').gte('submitted_at',start).lt('submitted_at',end).order('submitted_at',{ascending:false}).limit(20),
   ])
-  if(jobs.error)throw Error(jobs.error.message)
+  if(dailyJobs.error)throw Error(dailyJobs.error.message)
+  if(manualJobs.error)throw Error(manualJobs.error.message)
+  const jobs={data:[...(dailyJobs.data||[]),...(manualJobs.data||[])].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,100)};
   if(answers.error)throw Error(answers.error.message)
   if(preview.error)throw Error(preview.error.message)
   return NextResponse.json({
    date,
-   date_semantics:{campaigns:'Created on selected date (WIB)',responses:'Submitted on selected date (WIB)'},
+   date_semantics:{campaigns:'BigQuery data date for automated runs; creation date (WIB) for manual uploads',responses:'Submitted on selected date (WIB)'},
    campaigns:(jobs.data||[]).map(x=>({...x,export_parts:Math.ceil(x.total_batches/50)})),
-   campaigns_truncated:(jobs.data||[]).length===100,
+   campaigns_truncated:(dailyJobs.data||[]).length===100||(manualJobs.data||[]).length===100,
    response_count:answers.count||0,
    response_parts:Math.ceil((answers.count||0)/1000),
    recent_answers:(preview.data||[]).map(x=>({

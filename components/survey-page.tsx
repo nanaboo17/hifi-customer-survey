@@ -15,7 +15,7 @@ const en: Record<string,string> = {
  'Tidak Ada Kendala': 'No Issues',
  'Kendala Internet': 'Internet Connection Issues',
  'Sedang Jarang Berada di Rumah': 'Rarely at Home',
- 'Sedang / Berencana Liburan di Bulan Desember': 'On Holiday / Planning a Holiday in December',
+ 'Sedang Liburan': 'On Holiday',
  'Penggunaan Internet Berkurang': 'Reduced Internet Usage',
  'Alasan Lainnya': 'Other Reasons',
  'Pindah Lokasi': 'Moving Location',

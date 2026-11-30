@@ -18,16 +18,22 @@ function call(path,data,tokenKey){
 }
 function snapshotDate(){
  const project=setting('BIGQUERY_PROJECT_ID'),loc=setting('BIGQUERY_LOCATION');
- const query="SELECT CAST(MAX(DATE(dt_id)) AS STRING) FROM "+String.fromCharCode(96)+"data-bi-prd-935c.bi_dm.ftth_risk_subs_usage"+String.fromCharCode(96)+" WHERE DATE(dt_id)>=DATE_SUB(CURRENT_DATE('Asia/Jakarta'),INTERVAL 10 DAY)";
+ // Campaign data date is strictly H-1 in Asia/Jakarta, not MAX(dt_id).
+ const query="SELECT CAST(DATE_SUB(CURRENT_DATE('Asia/Jakarta'), INTERVAL 1 DAY) AS STRING) AS expected_date, "+
+ "COUNT(*) AS row_count FROM "+String.fromCharCode(96)+"data-bi-prd-935c.bi_dm.ftth_risk_subs_usage"+String.fromCharCode(96)+
+ " WHERE DATE(dt_id) = DATE_SUB(CURRENT_DATE('Asia/Jakarta'), INTERVAL 1 DAY)";
  let r=BigQuery.Jobs.query({query:query,useLegacySql:false,location:loc,timeoutMs:20000},project);
- if(!r.jobComplete)r=BigQuery.Jobs.getQueryResults(project,r.jobReference.jobId,{location:loc,timeoutMs:20000});
- if(!r.jobComplete)throw Error('Usage metadata job not complete');
- const d=r.rows&&r.rows[0]&&r.rows[0].f[0].v;
- if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d))throw Error('No usage data');
- const today=Utilities.formatDate(new Date(),'Asia/Jakarta','yyyy-MM-dd');
- const lag=Math.round((Date.parse(today+'T00:00:00Z')-Date.parse(d+'T00:00:00Z'))/86400000);
- if(lag<0||lag>2)throw Error('Usage snapshot too old: '+d);
- return d;
+ if(!r.jobComplete){
+  if(!r.jobReference||!r.jobReference.jobId)throw Error('Missing BigQuery metadata job ID');
+  r=BigQuery.Jobs.getQueryResults(project,r.jobReference.jobId,{location:loc,timeoutMs:20000});
+ }
+ if(!r.jobComplete)throw Error('H-1 usage metadata job not complete; retry later');
+ const row=r.rows&&r.rows[0]&&r.rows[0].f;
+ const day=row&&row[0]&&row[0].v,count=row&&row[1]&&Number(row[1].v);
+ if(!day||!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))throw Error('Invalid H-1 date');
+ if(!Number.isFinite(count)||count<=0)throw Error('H-1 usage data is not available for '+day+' (no campaign created)');
+ Logger.log('Confirmed H-1 usage data: '+day+' ('+count+' source rows)');
+ return day;
 }
 function sourceSql(day){
  let sql=DriveApp.getFileById(setting('POPULATION_SQL_FILE_ID')).getBlob().getDataAsString('UTF-8');

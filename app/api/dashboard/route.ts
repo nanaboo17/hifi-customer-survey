@@ -1,0 +1,69 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { staff } from '@/lib/upload-security'
+import { getSupabaseAdmin } from '@/lib/supabase-admin'
+
+export const dynamic='force-dynamic'
+export const runtime='nodejs'
+const noStore={'Cache-Control':'no-store'}
+const validDate=(s:string|null):s is string=>!!s&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s+'T00:00:00Z'))
+const csv=(v:unknown)=>'"'+String(v??'').replace(/"/g,'""').replace(/^[=+@\-\t\r]/,"'$&")+'"'
+function dayWindow(date:string) {
+ const start=new Date(date+'T00:00:00+07:00')
+ if(Number.isNaN(start.getTime()))throw Error('Invalid date')
+ return [start.toISOString(),new Date(start.getTime()+86400000).toISOString()] as const
+}
+function respondError(message:string,status=500){return NextResponse.json({error:message},{status,headers:noStore})}
+
+export async function GET(req:NextRequest) {
+ if(!staff(req))return respondError('Admin authentication required',401)
+ const date=req.nextUrl.searchParams.get('date')
+ if(!validDate(date))return respondError('Date must be YYYY-MM-DD',400)
+ const db=getSupabaseAdmin()
+ if(!db)return respondError('Supabase runtime settings are missing',503)
+ try{
+  const [start,end]=dayWindow(date)
+  const mode=req.nextUrl.searchParams.get('mode')||'summary'
+  if(mode==='answers'){
+   const part=Number(req.nextUrl.searchParams.get('part')||0)
+   if(!Number.isInteger(part)||part<0||part>1000)return respondError('Invalid part number',400)
+   const first=part*1000
+   const {data,error}=await db.from('survey_responses')
+    .select('submitted_at,selected_reason,additional_reason,survey_invitations!inner(customer_id,phone_number)')
+    .gte('submitted_at',start).lt('submitted_at',end)
+    .order('submitted_at',{ascending:true}).order('id',{ascending:true})
+    .range(first,first+999)
+   if(error)throw Error(error.message)
+   if(!data?.length)return respondError('No survey answers in this part',404)
+   const lines=['submitted_at_wib,customer_id,phone_number,selected_reason,additional_reason']
+   for(const response of data){
+    const invitation=Array.isArray(response.survey_invitations)?response.survey_invitations[0]:response.survey_invitations
+    lines.push([new Date(response.submitted_at).toLocaleString('sv-SE',{timeZone:'Asia/Jakarta'}),
+     invitation?.customer_id||'',invitation?.phone_number||'',response.selected_reason,response.additional_reason||''].map(csv).join(','))
+   }
+   return new NextResponse('\uFEFF'+lines.join('\r\n')+'\r\n',{
+    headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="hifi_answers_${date}_part_${part+1}.csv"`,'Cache-Control':'no-store'}
+   })
+  }
+  if(mode!=='summary')return respondError('Unknown mode',400)
+  const [jobs,answers,preview]=await Promise.all([
+   db.from('hifi_bulk_jobs').select('id,file_name,created_at,total_customers,total_batches,status').gte('created_at',start).lt('created_at',end).order('created_at',{ascending:false}).limit(100),
+   db.from('survey_responses').select('id',{head:true,count:'exact'}).gte('submitted_at',start).lt('submitted_at',end),
+   db.from('survey_responses').select('submitted_at,selected_reason,additional_reason,survey_invitations!inner(customer_id)').gte('submitted_at',start).lt('submitted_at',end).order('submitted_at',{ascending:false}).limit(20),
+  ])
+  if(jobs.error)throw Error(jobs.error.message)
+  if(answers.error)throw Error(answers.error.message)
+  if(preview.error)throw Error(preview.error.message)
+  return NextResponse.json({
+   date,
+   date_semantics:{campaigns:'Created on selected date (WIB)',responses:'Submitted on selected date (WIB)'},
+   campaigns:(jobs.data||[]).map(x=>({...x,export_parts:Math.ceil(x.total_batches/50)})),
+   campaigns_truncated:(jobs.data||[]).length===100,
+   response_count:answers.count||0,
+   response_parts:Math.ceil((answers.count||0)/1000),
+   recent_answers:(preview.data||[]).map(x=>({
+    submitted_at:x.submitted_at,selected_reason:x.selected_reason,additional_reason:x.additional_reason,
+    customer_id:(Array.isArray(x.survey_invitations)?x.survey_invitations[0]:x.survey_invitations)?.customer_id||''
+   }))
+  },{headers:noStore})
+ }catch(e){console.error('Dashboard error:',e);return respondError('Unable to load dashboard. Check database schema and Worker logs.')}
+}

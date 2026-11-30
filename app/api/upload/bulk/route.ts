@@ -12,6 +12,28 @@ type Customer = { customer_id: string; customer_name: string; phone_number: stri
 const quoted = (s: string) => '"' + (/^[=+@\-\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"'
 const rowCsv = (c: Customer, phone: string, token: string, image: string) =>
   [phone,'image',image,'text',c.customer_name,'text',c.customer_id,token].map(quoted).join(',')
+// Normalize previously generated 10-column KATA rows and new 8-column rows.
+// Older exports remain valid after the template is updated.
+function normalizeKataCsv(value:string):string {
+ const rows:string[][]=[]
+ let fields:string[]=[],field='',quotedField=false
+ const finish=()=>{fields.push(field);if(fields.some(x=>x.length))rows.push(fields);fields=[];field=''}
+ for(let i=0;i<value.length;i++){
+  const c=value[i]
+  if(c==='"'){
+   if(quotedField && value[i+1]==='"'){field+='"';i++}
+   else quotedField=!quotedField
+  }else if(!quotedField&&c===','){fields.push(field);field=''}
+  else if(!quotedField&&(c==='\r'||c==='\n')){finish();if(c==='\r'&&value[i+1]==='\n')i++}
+  else field+=c
+ }
+ if(fields.length||field)finish()
+ return rows.map(fields=>{
+  if(fields.length===10)fields=[fields[0]+fields[1],...fields.slice(3)]
+  if(fields.length!==8)throw Error('Unsupported KATA CSV schema')
+  return fields.map(quoted).join(',')
+ }).join('\r\n')
+}
 const normalizePhone = (v: string) => {
  const d = v.replace(/\D/g, '')
  const p = d.startsWith('0') ? '62'+d.slice(1) : d.startsWith('8') ? '62'+d : d
@@ -65,7 +87,7 @@ export async function GET(req: NextRequest) {
    if (!batches || batches.length !== Math.min(50,head.total_batches-part*50) || batches.some(x=>x.status!=='done')) return fail('Hasil ekspor belum lengkap',409)
    const content = mode==='errors'
     ? '\uFEFFbatch,reason\r\n'+batches.flatMap(b=>(Array.isArray(b.errors)?b.errors:[]).map((e:string)=>[String(b.batch_index+1),e].map(quoted).join(','))).join('\r\n')+'\r\n'
-    : '\uFEFF'+KATA_HEADER+'\r\n'+batches.map(b=>b.csv?decrypt(b.csv):'').filter(Boolean).join('\r\n')+'\r\n'
+    : '\uFEFF'+KATA_HEADER+'\r\n'+batches.map(b=>b.csv?normalizeKataCsv(decrypt(b.csv)):'').filter(Boolean).join('\r\n')+'\r\n'
    const prefix=mode==='errors'?'skipped_hifi':'kata_hifi'
    return new NextResponse(content,{headers:{'Content-Type':'text/csv; charset=utf-8','Cache-Control':'no-store','Content-Disposition':`attachment; filename="${prefix}_${job.slice(0,8)}_part_${String(part+1).padStart(2,'0')}.csv"`}})
   }

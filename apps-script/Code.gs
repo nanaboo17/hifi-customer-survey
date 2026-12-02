@@ -9,7 +9,7 @@ function state(){const v=PropertiesService.getScriptProperties().getProperty(KEY
 function save(x){const p=PropertiesService.getScriptProperties();p.setProperty(KEY,JSON.stringify(x));p.deleteProperty(FAILS);}
 function next(){if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='resumeDaily'))ScriptApp.newTrigger('resumeDaily').timeBased().after(60000).create();}
 function finished(s){const p=PropertiesService.getScriptProperties();p.setProperty(DONE,s.date);p.deleteProperty(KEY);p.deleteProperty(FAILS);ScriptApp.getProjectTriggers().forEach(t=>{if(t.getHandlerFunction()==='resumeDaily')ScriptApp.deleteTrigger(t)});Logger.log('Completed '+s.date+' customers='+s.total);}
-function installDailyTrigger(){ScriptApp.getProjectTriggers().forEach(t=>{if(['runDaily','resumeDaily'].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t)});ScriptApp.newTrigger('runDaily').timeBased().everyDays(1).atHour(7).inTimezone('Asia/Jakarta').create();}
+function installDailyTrigger(){ScriptApp.getProjectTriggers().forEach(t=>{if(['runDaily','resumeDaily'].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t)});ScriptApp.newTrigger('runDaily').timeBased().everyDays(1).atHour(13).inTimezone('Asia/Jakarta').create();}
 function call(path,data,tokenKey){
  const res=UrlFetchApp.fetch(setting('HIFI_API_BASE').replace(/\/$/,'')+path,{method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+setting(tokenKey)},payload:JSON.stringify(data),muteHttpExceptions:true});
  let out;try{out=JSON.parse(res.getContentText());}catch(e){throw Error('Invalid API JSON '+res.getResponseCode());}
@@ -71,21 +71,35 @@ function sourceSql(day){
  return sql+'\n'+tail;
 }
 function runDaily(){
- const lock=LockService.getScriptLock();if(!lock.tryLock(30000))return;
- try{if(!state()){
-  const day=snapshotDate();
-  if(PropertiesService.getScriptProperties().getProperty(DONE)===day)return;
-  const job=BigQuery.Jobs.query({query:sourceSql(day),useLegacySql:false,location:setting('BIGQUERY_LOCATION'),timeoutMs:10000},setting('BIGQUERY_PROJECT_ID'));
-  if(!job.jobReference||!job.jobReference.jobId)throw Error('BigQuery job ID missing');
-  save({phase:'query',date:day,bq:job.jobReference.jobId,job:'',total:0,index:0,cursor:''});
- }}finally{lock.releaseLock();}
- resumeDaily();
+ Logger.log('HiFi runDaily started at '+Utilities.formatDate(new Date(),'Asia/Jakarta','yyyy-MM-dd HH:mm:ss'));
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(30000)){Logger.log('Skipped: another run holds the lock');return;}
+ let continueJob=false;
+ try{
+  const previous=state();
+  if(previous){
+   Logger.log('Resuming existing job: date='+previous.date+' phase='+previous.phase+' batch='+previous.index);
+   continueJob=true;
+  }else{
+   const day=snapshotDate();
+   const last=PropertiesService.getScriptProperties().getProperty(DONE);
+   if(last===day){Logger.log('Skipped: H-1 data '+day+' already completed. No duplicate campaign created.');return;}
+   Logger.log('Starting BigQuery population for dt_id='+day+' (H-1)');
+   const job=BigQuery.Jobs.query({query:sourceSql(day),useLegacySql:false,location:setting('BIGQUERY_LOCATION'),timeoutMs:10000},setting('BIGQUERY_PROJECT_ID'));
+   if(!job.jobReference||!job.jobReference.jobId)throw Error('BigQuery job ID missing');
+   save({phase:'query',date:day,bq:job.jobReference.jobId,job:'',total:0,index:0,cursor:''});
+   Logger.log('BigQuery job submitted: '+job.jobReference.jobId);
+   continueJob=true;
+  }
+ }finally{lock.releaseLock();}
+ if(continueJob)resumeDaily();
 }
 function resumeDaily(){
  const lock=LockService.getScriptLock();if(!lock.tryLock(30000))return;
  const started=Date.now();
  try{
-  const s=state();if(!s)return;
+  const s=state();if(!s){Logger.log('resumeDaily: no pending state; nothing to process');return;}
+   Logger.log('resumeDaily: dt_id='+s.date+' phase='+s.phase+' uploaded_batches='+s.index);
   while(Date.now()-started<230000){
    if(s.phase==='query'){
     const q=BigQuery.Jobs.getQueryResults(setting('BIGQUERY_PROJECT_ID'),s.bq,{maxResults:1,location:setting('BIGQUERY_LOCATION'),timeoutMs:10000});

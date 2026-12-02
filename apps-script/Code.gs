@@ -19,9 +19,12 @@ function call(path,data,tokenKey){
 function snapshotDate(){
  const project=setting('BIGQUERY_PROJECT_ID'),loc=setting('BIGQUERY_LOCATION');
  // Campaign data date is strictly H-1 in Asia/Jakarta, not MAX(dt_id).
- const query="SELECT CAST(DATE_SUB(CURRENT_DATE('Asia/Jakarta'), INTERVAL 1 DAY) AS STRING) AS expected_date, "+
- "COUNT(*) AS row_count FROM "+String.fromCharCode(96)+"data-bi-prd-935c.bi_dm.ftth_risk_subs_usage"+String.fromCharCode(96)+
- " WHERE DATE(dt_id) = DATE_SUB(CURRENT_DATE('Asia/Jakarta'), INTERVAL 1 DAY)";
+ const query="SELECT "+
+ "CAST(DATE_SUB(CURRENT_DATE('Asia/Jakarta'), INTERVAL 1 DAY) AS STRING) AS expected_date, "+
+ "COUNTIF(DATE(dt_id) = DATE_SUB(CURRENT_DATE('Asia/Jakarta'), INTERVAL 1 DAY)) AS row_count, "+
+ "CAST(MAX(DATE(dt_id)) AS STRING) AS latest_source_date "+
+ "FROM "+String.fromCharCode(96)+"data-bi-prd-935c.bi_dm.ftth_risk_subs_usage"+String.fromCharCode(96)+
+ " WHERE DATE(dt_id) >= DATE_SUB(CURRENT_DATE('Asia/Jakarta'), INTERVAL 10 DAY)";
  let r=BigQuery.Jobs.query({query:query,useLegacySql:false,location:loc,timeoutMs:20000},project);
  if(!r.jobComplete){
   if(!r.jobReference||!r.jobReference.jobId)throw Error('Missing BigQuery metadata job ID');
@@ -29,9 +32,12 @@ function snapshotDate(){
  }
  if(!r.jobComplete)throw Error('H-1 usage metadata job not complete; retry later');
  const row=r.rows&&r.rows[0]&&r.rows[0].f;
- const day=row&&row[0]&&row[0].v,count=row&&row[1]&&Number(row[1].v);
+ const day=row&&row[0]&&row[0].v,count=row&&row[1]&&Number(row[1].v),latest=row&&row[2]&&row[2].v;
  if(!day||!/^\d{4}-\d{2}-\d{2}$/.test(String(day)))throw Error('Invalid H-1 date: '+String(day));
- if(!Number.isFinite(count)||count<=0)throw Error('H-1 usage data is not available for '+day+' (no campaign created)');
+ if(!Number.isFinite(count)||count<=0){
+  Logger.log('H-1 source missing: required='+day+' latest_available='+String(latest||'none')+' source_rows='+count);
+  throw Error('H-1 dt_id '+day+' has no rows in ftth_risk_subs_usage; latest available dt_id='+String(latest||'none')+'. No campaign generated.');
+ }
  Logger.log('Confirmed H-1 usage data: '+day+' ('+count+' source rows)');
  return day;
 }

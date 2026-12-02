@@ -9,7 +9,20 @@ function state(){const v=PropertiesService.getScriptProperties().getProperty(KEY
 function save(x){const p=PropertiesService.getScriptProperties();p.setProperty(KEY,JSON.stringify(x));p.deleteProperty(FAILS);}
 function next(){if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='resumeDaily'))ScriptApp.newTrigger('resumeDaily').timeBased().after(60000).create();}
 function finished(s){const p=PropertiesService.getScriptProperties();p.setProperty(DONE,s.date);p.deleteProperty(KEY);p.deleteProperty(FAILS);ScriptApp.getProjectTriggers().forEach(t=>{if(t.getHandlerFunction()==='resumeDaily')ScriptApp.deleteTrigger(t)});Logger.log('Completed '+s.date+' customers='+s.total);}
-function installDailyTrigger(){ScriptApp.getProjectTriggers().forEach(t=>{if(['runDaily','resumeDaily'].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t)});ScriptApp.newTrigger('runDaily').timeBased().everyDays(1).atHour(13).inTimezone('Asia/Jakarta').create();}
+function installDailyTrigger(){
+ ScriptApp.getProjectTriggers().forEach(t=>{if(['runDaily','resumeDaily','retryMissingSnapshot'].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t)});
+ // Apps Script time triggers are approximate (+/- 15 minutes with nearMinute).
+ ScriptApp.newTrigger('runDaily').timeBased().everyDays(1).atHour(13).nearMinute(30).inTimezone('Asia/Jakarta').create();
+ Logger.log('Installed daily campaign trigger for approximately 13:30 WIB');
+}
+function retryMissingSnapshot(){runDaily();}
+function scheduleMissingSnapshotRetry(){
+ const hour=Number(Utilities.formatDate(new Date(),'Asia/Jakarta','H'));
+ if(hour>=18){Logger.log('H-1 still missing; retry window ended at 18:00 WIB.');return;}
+ ScriptApp.getProjectTriggers().forEach(t=>{if(t.getHandlerFunction()==='retryMissingSnapshot')ScriptApp.deleteTrigger(t)});
+ ScriptApp.newTrigger('retryMissingSnapshot').timeBased().after(10*60*1000).create();
+ Logger.log('H-1 source not yet refreshed; retry in approximately 10 minutes');
+}
 function call(path,data,tokenKey){
  const res=UrlFetchApp.fetch(setting('HIFI_API_BASE').replace(/\/$/,'')+path,{method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+setting(tokenKey)},payload:JSON.stringify(data),muteHttpExceptions:true});
  let out;try{out=JSON.parse(res.getContentText());}catch(e){throw Error('Invalid API JSON '+res.getResponseCode());}
@@ -87,7 +100,15 @@ function runDaily(){
    Logger.log('Resuming existing job: date='+previous.date+' phase='+previous.phase+' batch='+previous.index);
    continueJob=true;
   }else{
-   const day=snapshotDate();
+   let day;
+   try{day=snapshotDate();}
+   catch(e){
+    if(String(e).includes('has no rows in ftth_risk_subs_usage')){
+     scheduleMissingSnapshotRetry();
+     return;
+    }
+    throw e;
+   }
    const last=PropertiesService.getScriptProperties().getProperty(DONE);
    if(last===day){Logger.log('Skipped: H-1 data '+day+' already completed. No duplicate campaign created.');return;}
    Logger.log('Starting BigQuery population for dt_id='+day+' (H-1)');

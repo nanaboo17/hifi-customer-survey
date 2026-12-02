@@ -8,7 +8,7 @@ function setting(k){const v=PropertiesService.getScriptProperties().getProperty(
 function state(){const v=PropertiesService.getScriptProperties().getProperty(KEY);return v?JSON.parse(v):null;}
 function save(x){const p=PropertiesService.getScriptProperties();p.setProperty(KEY,JSON.stringify(x));p.deleteProperty(FAILS);}
 function next(){if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='resumeDaily'))ScriptApp.newTrigger('resumeDaily').timeBased().after(60000).create();}
-function finished(s){const p=PropertiesService.getScriptProperties();p.setProperty(DONE,s.date);p.deleteProperty(KEY);p.deleteProperty(FAILS);ScriptApp.getProjectTriggers().forEach(t=>{if(t.getHandlerFunction()==='resumeDaily')ScriptApp.deleteTrigger(t)});Logger.log('Completed '+s.date+' customers='+s.total);}
+function finished(s){const p=PropertiesService.getScriptProperties();const last=p.getProperty(DONE);if(!last||s.date>last)p.setProperty(DONE,s.date);p.deleteProperty(KEY);p.deleteProperty(FAILS);ScriptApp.getProjectTriggers().forEach(t=>{if(t.getHandlerFunction()==='resumeDaily')ScriptApp.deleteTrigger(t)});Logger.log('Completed '+s.date+' customers='+s.total);}
 function installDailyTrigger(){
  ScriptApp.getProjectTriggers().forEach(t=>{if(['runDaily','resumeDaily','retryMissingSnapshot'].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t)});
  // Apps Script time triggers are approximate (+/- 15 minutes with nearMinute).
@@ -88,6 +88,44 @@ function sourceSql(day){
  'QUALIFY ROW_NUMBER() OVER(PARTITION BY customer_id ORDER BY customer_id)=1 ORDER BY customer_id;'
  ].join('\n');
  return sql+'\n'+tail;
+}
+// Manual backfill: set the MISSING DASHBOARD DATE (WIB), not the source dt_id.
+// Example: dashboard Dec 1, 2026 => BigQuery dt_id Nov 30, 2026.
+// Run this function from the Apps Script editor; resumeDaily handles follow-up batches.
+function runMissingDay(){
+ const campaignDay='2026-12-01'; // EDIT THIS: YYYY-MM-DD (dashboard date)
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(campaignDay)||
+    new Date(campaignDay+'T00:00:00Z').toISOString().slice(0,10)!==campaignDay)
+  throw Error('Invalid campaign date; use YYYY-MM-DD');
+ const today=Utilities.formatDate(new Date(),'Asia/Jakarta','yyyy-MM-dd');
+ if(campaignDay>today)throw Error('Cannot backfill a future campaign date: '+campaignDay);
+ const sourceDay=new Date(Date.parse(campaignDay+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(30000))throw Error('Another automation run holds the lock; retry after it finishes');
+ let queued=false;
+ try{
+  const pending=state();
+  if(pending)throw Error('Existing job for dt_id '+pending.date+' is still '+pending.phase+'. Run resumeDaily() first; never overwrite its state.');
+  if(PropertiesService.getScriptProperties().getProperty(DONE)===sourceDay){
+   Logger.log('Already completed dt_id='+sourceDay+'; no duplicate created');
+   return;
+  }
+  const project=setting('BIGQUERY_PROJECT_ID'),loc=setting('BIGQUERY_LOCATION');
+  const verify="SELECT COUNT(*) FROM "+String.fromCharCode(96)+"data-bi-prd-935c.bi_dm.ftth_risk_subs_usage"+String.fromCharCode(96)+
+    " WHERE DATE(dt_id) = DATE '"+sourceDay+"'";
+  let check=BigQuery.Jobs.query({query:verify,useLegacySql:false,location:loc,timeoutMs:20000},project);
+  if(!check.jobComplete)check=BigQuery.Jobs.getQueryResults(project,check.jobReference.jobId,{location:loc,timeoutMs:20000});
+  if(!check.jobComplete)throw Error('H-1 source date check is not complete; rerun later');
+  const count=Number(check.rows&&check.rows[0]&&check.rows[0].f[0].v);
+  if(!Number.isFinite(count)||count<1)throw Error('Missing BigQuery dt_id='+sourceDay+' for dashboard date '+campaignDay);
+  Logger.log('Manual backfill: dashboard='+campaignDay+', dt_id='+sourceDay+', raw source rows='+count);
+  const job=BigQuery.Jobs.query({query:sourceSql(sourceDay),useLegacySql:false,location:loc,timeoutMs:10000},project);
+  if(!job.jobReference||!job.jobReference.jobId)throw Error('BigQuery job ID missing');
+  save({phase:'query',date:sourceDay,bq:job.jobReference.jobId,job:'',total:0,index:0,cursor:''});
+  Logger.log('Backfill BigQuery job started: '+job.jobReference.jobId);
+  queued=true;
+ }finally{lock.releaseLock();}
+ if(queued)resumeDaily();
 }
 function runDaily(){
  Logger.log('HiFi runDaily started at '+Utilities.formatDate(new Date(),'Asia/Jakarta','yyyy-MM-dd HH:mm:ss'));

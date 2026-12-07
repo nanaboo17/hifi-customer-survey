@@ -30,17 +30,17 @@ export async function GET(req:NextRequest) {
    if(!Number.isInteger(part)||part<0||part>1000)return respondError('Invalid part number',400)
    const first=part*1000
    const {data,error}=await db.from('survey_responses')
-    .select('submitted_at,selected_reason,additional_reason,survey_invitations!inner(customer_id,phone_number)')
+    .select('submitted_at,selected_reason,additional_reason,optional_comment,survey_invitations!inner(customer_id,phone_number)')
     .gte('submitted_at',start).lt('submitted_at',end)
     .order('submitted_at',{ascending:true}).order('id',{ascending:true})
     .range(first,first+999)
    if(error)throw Error(error.message)
    if(!data?.length)return respondError('No survey answers in this part',404)
-   const lines=['submitted_at_wib,customer_id,phone_number,selected_reason,additional_reason']
+   const lines=['submitted_at_wib,customer_id,phone_number,selected_reason,additional_reason,optional_comment']
    for(const response of data){
     const invitation=Array.isArray(response.survey_invitations)?response.survey_invitations[0]:response.survey_invitations
     lines.push([new Date(response.submitted_at).toLocaleString('sv-SE',{timeZone:'Asia/Jakarta'}),
-     invitation?.customer_id||'',invitation?.phone_number||'',response.selected_reason,response.additional_reason||''].map(csv).join(','))
+     invitation?.customer_id||'',invitation?.phone_number||'',response.selected_reason,response.additional_reason||'',response.optional_comment||''].map(csv).join(','))
    }
    return new NextResponse('\uFEFF'+lines.join('\r\n')+'\r\n',{
     headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="hifi_answers_${date}_part_${part+1}.csv"`,'Cache-Control':'no-store'}
@@ -51,7 +51,7 @@ export async function GET(req:NextRequest) {
    db.from('hifi_bulk_jobs').select('id,file_name,created_at,campaign_date,source,total_customers,total_batches,status').eq('campaign_date',sourceDate).eq('source','bigquery').order('created_at',{ascending:false}).limit(100),
    db.from('hifi_bulk_jobs').select('id,file_name,created_at,campaign_date,source,total_customers,total_batches,status').is('campaign_date',null).gte('created_at',start).lt('created_at',end).order('created_at',{ascending:false}).limit(100),
    db.from('survey_responses').select('id',{head:true,count:'exact'}).gte('submitted_at',start).lt('submitted_at',end),
-   db.from('survey_responses').select('submitted_at,selected_reason,additional_reason,survey_invitations!inner(customer_id)').gte('submitted_at',start).lt('submitted_at',end).order('submitted_at',{ascending:false}).limit(20),
+   db.from('survey_responses').select('submitted_at,selected_reason,additional_reason,optional_comment,survey_invitations!inner(customer_id)').gte('submitted_at',start).lt('submitted_at',end).order('submitted_at',{ascending:false}).limit(20),
   ])
   if(dailyJobs.error)throw Error(dailyJobs.error.message)
   if(manualJobs.error)throw Error(manualJobs.error.message)
@@ -67,7 +67,7 @@ export async function GET(req:NextRequest) {
    response_count:answers.count||0,
    response_parts:Math.ceil((answers.count||0)/1000),
    recent_answers:(preview.data||[]).map(x=>({
-    submitted_at:x.submitted_at,selected_reason:x.selected_reason,additional_reason:x.additional_reason,
+    submitted_at:x.submitted_at,selected_reason:x.selected_reason,additional_reason:x.additional_reason,optional_comment:x.optional_comment,
     customer_id:(Array.isArray(x.survey_invitations)?x.survey_invitations[0]:x.survey_invitations)?.customer_id||''
    }))
   },{headers:noStore})

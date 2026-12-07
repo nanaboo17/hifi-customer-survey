@@ -12,18 +12,19 @@ export async function POST(req: NextRequest) {
     const payload: unknown = await req.json()
     if (!payload || typeof payload !== 'object' || Array.isArray(payload))
       return NextResponse.json({ error: 'Format tidak valid.' }, { status: 400, headers: noStore })
-    const { token, reason, details } = payload as Record<string, unknown>
+    const { token, reason, details, comment } = payload as Record<string, unknown>
     if (typeof token !== 'string' || !isValidTokenFormat(token))
       return NextResponse.json({ error: 'Tautan survei tidak valid.' }, { status: 400, headers: noStore })
     if (!isReason(reason))
       return NextResponse.json({ error: 'Pilihan alasan tidak valid.' }, { status: 400, headers: noStore })
+    const optionalComment = typeof comment === 'string' ? comment.trim() || null : null
+    if (optionalComment && optionalComment.length > 500)
+      return NextResponse.json({ error: 'Rincian jawaban maksimal 500 karakter.' }, { status: 400, headers: noStore })
     const notes = typeof details === 'string' ? details.trim() : null
     if (notes && notes.length > 500)
       return NextResponse.json({ error: 'Rincian jawaban maksimal 500 karakter.' }, { status: 400, headers: noStore })
     if (reason === 'moving_location' && (!notes || notes.length < 3))
       return NextResponse.json({ error: 'Mohon isi lokasi tujuan pindah (3–500 karakter).' }, { status: 400, headers: noStore })
-    if (reason === 'other' && (!notes || notes.length < 3))
-      return NextResponse.json({ error: 'Mohon isi alasan (3–500 karakter).' }, { status: 400, headers: noStore })
     if (reason === 'network_issue' && !['Butuh bantuan internet: Ya', 'Butuh bantuan internet: Tidak'].includes(notes || ''))
       return NextResponse.json({ error: 'Mohon tentukan apakah ingin dibantu membuat tiket.' }, { status: 400, headers: noStore })
     if (['reduced_usage', 'away_from_home', 'on_holiday'].includes(reason) &&
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Tautan survei sudah kedaluwarsa.' }, { status: 403, headers: noStore })
     const title = REASONS.find(x => x.id === reason)!.title
     const { error } = await db.from('survey_responses').insert({
-      invitation_id: invitation.id, selected_reason: title, additional_reason: notes,
+      invitation_id: invitation.id, selected_reason: title, additional_reason: notes, optional_comment: optionalComment,
     })
     if (error?.code === '23505') return NextResponse.json({ error: 'Survei ini sudah pernah dijawab.' }, { status: 409, headers: noStore })
     if (error?.code === '23514') {

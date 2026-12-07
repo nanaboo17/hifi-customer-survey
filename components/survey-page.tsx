@@ -12,6 +12,17 @@ const defaultThanks = 'Terima kasih sudah meluangkan waktu. Jawaban Anda membant
 type Language = 'id' | 'en'
 const languageKey = 'hifi_survey_language'
 const en: Record<string,string> = {
+ "Ada kendala atau perubahan yang sedang kamu alami dengan layanan Indosat HiFi Fiber?": "Have you had any issues with your Indosat HiFi Fiber service, or has anything changed in how you use it?",
+ "Pilih satu jawaban yang paling sesuai dengan kondisi kamu.": "Select the option that best describes your situation.",
+ "Ingin tahu lebih lanjut tentang Cuti Berlangganan?": "Would you like to learn more about Subscription Pause?",
+ "Cuti Berlangganan adalah fitur Indosat HiFi Fiber yang memungkinkan kamu menghentikan sementara layanan dan tagihan untuk jangka waktu tertentu. Tidak ada biaya tambahan untuk fitur ini.": "With Subscription Pause, you can temporarily put your Indosat HiFi Fiber service and billing on hold for a set period at no extra cost.",
+ "Ya, saya mau info Cuti Berlangganan": "Yes, I’d like to learn more.",
+ "Kirim": "Submit",
+ "Lanjut": "Continue",
+ "Ceritakan singkat di sini (opsional)": "Tell us a little more (optional)",
+ "Terima kasih. Minat kamu untuk mendapatkan informasi Cuti Berlangganan sudah dicatat. Tim kami akan menghubungi kamu.": "Thank you. Your interest in Subscription Pause has been recorded. Our team will contact you.",
+ "Kami punya solusi untuk kamu.": "We have an option that may help.",
+ "*Memilih \"Ya\" hanya mencatat minat kamu. Tim kami akan menghubungi kamu untuk penawaran ini. Layanan dan tagihan tidak otomatis dicutikan. S&K berlaku.": "Selecting “Yes” lets us know you’re interested. Our team will contact you with more details. Your service and billing will continue as usual until a pause is arranged. Terms and conditions apply.",
  'Tidak Ada Kendala': 'No Issues',
  'Kendala Internet': 'Internet Connection Issues',
  'Sedang Jarang Berada di Rumah': 'Rarely at Home',
@@ -24,20 +35,20 @@ const en: Record<string,string> = {
  'Lokasi atau alamat baru': 'New location or address',
  'Masukkan lokasi tujuan pindah...': 'Enter your new location...',
  'Mohon isi lokasi tujuan pindah (3–500 karakter).': 'Please enter your new location (3–500 characters).',
- 'Apa alasan penggunaan internet HiFi Anda sedang berkurang?': 'Why has your HiFi internet usage decreased?',
+
  'Apakah Anda membutuhkan bantuan terkait koneksi internet?': 'Do you need help with your internet connection?',
- 'Apakah Anda ingin mendapatkan informasi tentang Freeze Bill?': 'Would you like more information about Freeze Bill?',
- 'Pilih satu jawaban yang paling sesuai dengan kondisi Anda.': 'Select the answer that best describes your situation.',
+
+
  'Tuliskan alasan Anda secara singkat.': 'Briefly tell us your reason.',
  'Tim HiFi dapat membantu melakukan pengecekan koneksi berdasarkan permintaan Anda.': 'The HiFi team can help check your connection upon request.',
- 'Freeze Bill merupakan pilihan layanan bagi pelanggan tertentu sesuai ketentuan yang berlaku. Memilih Ya hanya mencatat minat untuk mendapatkan informasi; tagihan tidak otomatis dibekukan.': 'Freeze Bill may be available to eligible customers, subject to applicable terms. Selecting Yes only requests more information; your bill will not be frozen automatically.',
- 'Silakan tuliskan alasan lainnya': 'Please tell us your reason',
- 'Ceritakan alasan Anda...': 'Tell us your reason...',
+
+
+
  'Ya, saya butuh bantuan': 'Yes, I need help',
  'Tidak, terima kasih': 'No, thank you',
- 'Ya, saya ingin informasi Freeze Bill': 'Yes, I would like information about Freeze Bill',
- 'Kirim jawaban': 'Submit answer',
- 'Lanjutkan': 'Continue',
+
+
+
  'Mengirim...': 'Submitting...',
  'Jawaban terkirim!': 'Response submitted!',
  'Mode demo: jawaban tidak tersimpan.': 'Demo mode: your response is not saved.',
@@ -59,8 +70,9 @@ const en: Record<string,string> = {
  'Konfigurasi survei sedang diperbarui. Silakan coba kembali beberapa saat lagi.': 'The survey is being updated. Please try again later.',
  'Terima kasih sudah meluangkan waktu. Jawaban Anda membantu kami meningkatkan layanan HiFi.': 'Thank you for your time. Your feedback helps us improve HiFi services.',
  'Terima kasih. Permintaan bantuan Anda sudah dicatat dan akan ditindaklanjuti tim HiFi.': 'Thank you. Your request for assistance has been recorded and the HiFi team will follow up.',
- 'Terima kasih. Minat Anda untuk mendapatkan informasi Freeze Bill sudah dicatat. Tim HiFi akan menghubungi Anda.': 'Thank you. Your interest in Freeze Bill information has been recorded. The HiFi team will contact you.'
+
 }
+const reasonLabels: Record<string,Record<Language,string>> = {"Tidak Ada Kendala":{"id":"Koneksi lancar, tidak ada kendala","en":"My connection is working well."},"Kendala Internet":{"id":"Ada kendala koneksi (lambat / sering putus)","en":"My connection is slow or often drops."},"Sedang Jarang Berada di Rumah":{"id":"Sedang jarang di rumah","en":"I haven’t been home much lately."},"Sedang Liburan":{"id":"Sedang liburan / bepergian","en":"I’m on vacation or traveling."},"Penggunaan Internet Berkurang":{"id":"Kebutuhan internet berkurang","en":"I don’t need to use the internet as much."},"Pindah Lokasi":{"id":"Pindah rumah / lokasi","en":"I’ve moved to a new address."},"Alasan Lainnya":{"id":"Alasan lainnya","en":"Other"}}
 const translate = (text:string, language:Language) => language==='en' ? en[text]||text : text
 
 
@@ -81,11 +93,11 @@ export default function SurveyPage({ status, token }: { status: SurveyStatus; to
   const survey = status === 'valid' || demo
   const set = (key: keyof Answers, value: string) => { setAnswers(a => ({ ...a, [key]: value })); setError('') }
   const direct = reason === 'no_issue' || reason === 'other'
-  const ready = reason === 'network_issue' ? !!answers.ticket : reason && freezeReasons.includes(reason) ? !!answers.freeze : reason === 'other' ? answers.other.trim().length >= 3 : reason === 'moving_location' ? answers.location.trim().length >= 3 : false
+  const ready = reason === 'network_issue' ? !!answers.ticket : reason && freezeReasons.includes(reason) ? !!answers.freeze : reason === 'other' ? true : reason === 'moving_location' ? answers.location.trim().length >= 3 : false
   function notes(r: Reason) {
     if (r === 'network_issue') return 'Butuh bantuan internet: ' + answers.ticket
     if (freezeReasons.includes(r)) return 'Minat info Freeze Bill: ' + answers.freeze
-    if (r === 'other') return answers.other.trim()
+    if (r === 'other') return answers.other.trim() || null
     if (r === 'moving_location') return answers.location.trim()
     return null
   }
@@ -95,7 +107,7 @@ export default function SurveyPage({ status, token }: { status: SurveyStatus; to
     try {
       if (demo) { await new Promise(resolve => setTimeout(resolve, 350)) }
       else {
-        const response = await fetch('/api/survey', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, reason: r, details: notes(r) }) })
+        const response = await fetch('/api/survey', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, reason: r, details: notes(r), comment: r === 'other' ? null : answers.other.trim() || null }) })
         const body = await response.json().catch(() => ({})) as { error?: string }
         if (response.status === 409) { setAlready(true); return }
         if (!response.ok) throw Error(body.error || 'Gagal menyimpan jawaban.')
@@ -103,13 +115,13 @@ export default function SurveyPage({ status, token }: { status: SurveyStatus; to
       setThankYou(r === 'network_issue' && answers.ticket === 'Ya'
         ? 'Terima kasih. Permintaan bantuan Anda sudah dicatat dan akan ditindaklanjuti tim HiFi.'
         : freezeReasons.includes(r) && answers.freeze === 'Ya'
-        ? 'Terima kasih. Minat Anda untuk mendapatkan informasi Freeze Bill sudah dicatat. Tim HiFi akan menghubungi Anda.'
+        ? 'Terima kasih. Minat kamu untuk mendapatkan informasi Cuti Berlangganan sudah dicatat. Tim kami akan menghubungi kamu.'
         : defaultThanks)
       setDone(true)
     } catch (e) { setError(e instanceof Error ? e.message : 'Gagal menyimpan jawaban. Silakan coba lagi.') }
     finally { setBusy(false) }
   }
-  function choose(r: Reason) { setReason(r); setAnswers(initial); setError('') }
+  function choose(r: Reason) { setReason(r); setAnswers(a => ({ ...initial, other: a.other })); setError('') }
   const choice = (value: string, label: string, active: boolean, action: () => void, index: number, dimmed = false) =>
     <button key={value} type="button" aria-pressed={active} onClick={action} disabled={busy}
       className={'flex min-h-[42px] w-full items-center gap-2 rounded-full border-2 px-3 py-2 text-left text-[12px] font-semibold leading-snug transition-colors duration-150 ' + (active ? 'border-[#b90a3c] bg-white text-[#b90a3c] ring-[3px] ring-[#ffd100]' : dimmed ? 'border-[#e1e1e5] bg-[#dedee3] text-[#74747e] hover:bg-[#f0f0f2]' : 'border-white bg-white text-[#b90a3c] hover:bg-[#fff0f5]')}>
@@ -138,20 +150,22 @@ export default function SurveyPage({ status, token }: { status: SurveyStatus; to
           <div className="flex gap-1.5">{Array.from({ length: direct ? 1 : 2 }, (_, i) => <div key={i} className={'h-1 flex-1 rounded-full ' + (i + 1 <= step ? 'bg-[#ed174c]' : 'bg-[#f7dce6]')} />)}</div>
         </div>
         <div className="mx-auto min-h-0 w-full max-w-[600px] flex-1 overflow-y-auto px-6 pb-8 pt-3">
+          {step === 2 && reason && freezeReasons.includes(reason) && <p className="mb-2 text-sm font-semibold text-[#b90a3c]">{t("Kami punya solusi untuk kamu.")}</p>}
           <h1 className="text-[clamp(17px,2.8vh,23px)] font-extrabold leading-snug tracking-tight">
-            {t(step === 1 ? 'Apa alasan penggunaan internet HiFi Anda sedang berkurang?' : reason === 'network_issue' ? 'Apakah Anda membutuhkan bantuan terkait koneksi internet?' : reason === 'other' ? 'Alasan Lainnya' : reason === 'moving_location' ? 'Ke mana Anda akan pindah?' : 'Apakah Anda ingin mendapatkan informasi tentang Freeze Bill?')}
+            {t(step === 1 ? 'Ada kendala atau perubahan yang sedang kamu alami dengan layanan Indosat HiFi Fiber?' : reason === 'network_issue' ? 'Apakah Anda membutuhkan bantuan terkait koneksi internet?' : reason === 'other' ? 'Alasan Lainnya' : reason === 'moving_location' ? 'Ke mana Anda akan pindah?' : 'Ingin tahu lebih lanjut tentang Cuti Berlangganan?')}
           </h1>
           <p className="mt-2 text-[12px] leading-[1.45] text-[#7a8299]">
-            {t(step === 1 ? 'Pilih satu jawaban yang paling sesuai dengan kondisi Anda.' : reason === 'network_issue' ? 'Tim HiFi dapat membantu melakukan pengecekan koneksi berdasarkan permintaan Anda.' : reason === 'other' ? 'Tuliskan alasan Anda secara singkat.' : reason === 'moving_location' ? 'Silakan tuliskan lokasi atau alamat tujuan pindah Anda.' : 'Freeze Bill merupakan pilihan layanan bagi pelanggan tertentu sesuai ketentuan yang berlaku. Memilih Ya hanya mencatat minat untuk mendapatkan informasi; tagihan tidak otomatis dibekukan.')}
+            {t(step === 1 ? 'Pilih satu jawaban yang paling sesuai dengan kondisi kamu.' : reason === 'network_issue' ? 'Tim HiFi dapat membantu melakukan pengecekan koneksi berdasarkan permintaan Anda.' : reason === 'other' ? 'Tuliskan alasan Anda secara singkat.' : reason === 'moving_location' ? 'Silakan tuliskan lokasi atau alamat tujuan pindah Anda.' : 'Cuti Berlangganan adalah fitur Indosat HiFi Fiber yang memungkinkan kamu menghentikan sementara layanan dan tagihan untuk jangka waktu tertentu. Tidak ada biaya tambahan untuk fitur ini.')}
           </p>
+          {step === 2 && reason && freezeReasons.includes(reason) && <p className="mt-2 text-[11px] leading-relaxed text-[#7a8299]">{t('*Memilih "Ya" hanya mencatat minat kamu. Tim kami akan menghubungi kamu untuk penawaran ini. Layanan dan tagihan tidak otomatis dicutikan. S&K berlaku.')}</p>}
           <div className="mt-3 space-y-2 rounded-2xl bg-[#ed174c] p-3">
-            {step === 1 && REASONS.map((item, i) => choice(item.id, t(item.title), reason === item.id, () => choose(item.id), i, reason !== null && reason !== item.id))}
-            {step === 1 && reason === 'other' && <div className="rounded-xl bg-white p-3"><label htmlFor="other-reason" className="mb-2 block text-xs font-bold text-[#30202a]">{t("Silakan tuliskan alasan lainnya")}</label><textarea id="other-reason" className={inputStyle} rows={3} maxLength={500} value={answers.other} onChange={e => set('other', e.target.value)} placeholder={t("Ceritakan alasan Anda...")} /><p className="mt-1 text-right text-xs text-[#7a8299]">{answers.other.length}/500</p></div>}
+            {step === 1 && REASONS.map((item, i) => choice(item.id, reasonLabels[item.title]?.[language] || t(item.title), reason === item.id, () => choose(item.id), i, reason !== null && reason !== item.id))}
+            {step === 1 && <div className="rounded-xl bg-white p-3"><label htmlFor="other-reason" className="mb-2 block text-xs font-bold text-[#30202a]">{t("Ceritakan singkat di sini (opsional)")}</label><textarea id="other-reason" className={inputStyle} rows={3} maxLength={500} value={answers.other} onChange={e => set('other', e.target.value)} placeholder={t("Ceritakan singkat di sini (opsional)")} /><p className="mt-1 text-right text-xs text-[#7a8299]">{answers.other.length}/500</p></div>}
             {step === 2 && reason === 'moving_location' && <div className="rounded-xl bg-white p-3"><label htmlFor="moving-location" className="mb-2 block text-xs font-bold text-[#30202a]">{t('Lokasi atau alamat baru')}</label><textarea id="moving-location" className={inputStyle} rows={3} maxLength={500} value={answers.location} onChange={e => set('location', e.target.value)} placeholder={t('Masukkan lokasi tujuan pindah...')} required minLength={3} /><p className="mt-1 text-right text-xs text-[#7a8299]">{answers.location.length}/500</p></div>}
             {step === 2 && reason === 'network_issue' && ['Ya', 'Tidak'].map((v, i) => choice(v, t(v === 'Ya' ? 'Ya, saya butuh bantuan' : 'Tidak, terima kasih'), answers.ticket === v, () => set('ticket', v), i, !!answers.ticket && answers.ticket !== v))}
-            {step === 2 && reason !== null && freezeReasons.includes(reason) && ['Ya', 'Tidak'].map((v, i) => choice(v, t(v === 'Ya' ? 'Ya, saya ingin informasi Freeze Bill' : 'Tidak, terima kasih'), answers.freeze === v, () => set('freeze', v), i, !!answers.freeze && answers.freeze !== v))}
-            {step === 1 && <button type="button" disabled={!reason || busy || (reason === 'other' && !ready)} onClick={() => { if (!reason) return; if (reason === 'no_issue' || reason === 'other') void submit(reason); else setStep(2) }} className="mt-2 flex min-h-[43px] w-full items-center justify-center gap-2 rounded-full bg-[#641634] px-3 text-[13px] font-bold text-white transition hover:bg-[#481026] disabled:cursor-not-allowed disabled:opacity-45">{busy ? <><Loader2 size={17} className="animate-spin" />{t('Mengirim...')}</> : direct ? t('Kirim jawaban') : t('Lanjutkan')}</button>}
-            {step === 2 && reason && <button type="button" onClick={() => void submit(reason)} disabled={!ready || busy} className="mt-2 flex min-h-[43px] w-full items-center justify-center gap-2 rounded-full bg-[#641634] px-3 text-[13px] font-bold text-white transition hover:bg-[#481026] disabled:cursor-not-allowed disabled:opacity-45">{busy ? <><Loader2 size={17} className="animate-spin" />{t('Mengirim...')}</> : t('Kirim jawaban')}</button>}
+            {step === 2 && reason !== null && freezeReasons.includes(reason) && ['Ya', 'Tidak'].map((v, i) => choice(v, t(v === 'Ya' ? 'Ya, saya mau info Cuti Berlangganan' : 'Tidak, terima kasih'), answers.freeze === v, () => set('freeze', v), i, !!answers.freeze && answers.freeze !== v))}
+            {step === 1 && <button type="button" disabled={!reason || busy || (reason === 'other' && !ready)} onClick={() => { if (!reason) return; if (reason === 'no_issue' || reason === 'other') void submit(reason); else setStep(2) }} className="mt-2 flex min-h-[43px] w-full items-center justify-center gap-2 rounded-full bg-[#641634] px-3 text-[13px] font-bold text-white transition hover:bg-[#481026] disabled:cursor-not-allowed disabled:opacity-45">{busy ? <><Loader2 size={17} className="animate-spin" />{t('Mengirim...')}</> : t('Lanjut')}</button>}
+            {step === 2 && reason && <button type="button" onClick={() => void submit(reason)} disabled={!ready || busy} className="mt-2 flex min-h-[43px] w-full items-center justify-center gap-2 rounded-full bg-[#641634] px-3 text-[13px] font-bold text-white transition hover:bg-[#481026] disabled:cursor-not-allowed disabled:opacity-45">{busy ? <><Loader2 size={17} className="animate-spin" />{t('Mengirim...')}</> : t('Kirim')}</button>}
             {error && <p role="alert" className="flex items-start gap-2 rounded-lg bg-white p-3 text-xs font-semibold text-red-700"><AlertCircle size={16} className="shrink-0" />{t(error)}</p>}
           </div>
         </div>

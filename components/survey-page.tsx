@@ -107,7 +107,7 @@ export default function SurveyPage({ status, token }: { status: SurveyStatus; to
     try {
       if (demo) { await new Promise(resolve => setTimeout(resolve, 350)) }
       else {
-        const response = await fetch('/api/survey', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, reason: r, details: notes(r), comment: r === 'other' ? null : answers.other.trim() || null }) })
+        const response = await fetch('/api/survey', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, reason: r, details: notes(r), comment: null }) })
         const body = await response.json().catch(() => ({})) as { error?: string }
         if (response.status === 409) { setAlready(true); return }
         if (!response.ok) throw Error(body.error || 'Gagal menyimpan jawaban.')
@@ -121,7 +121,7 @@ export default function SurveyPage({ status, token }: { status: SurveyStatus; to
     } catch (e) { setError(e instanceof Error ? e.message : 'Gagal menyimpan jawaban. Silakan coba lagi.') }
     finally { setBusy(false) }
   }
-  function choose(r: Reason) { setReason(r); setAnswers(a => ({ ...initial, other: a.other })); setError('') }
+  function choose(r: Reason) { setReason(r); setAnswers(initial); setError('') }
   const choice = (value: string, label: string, active: boolean, action: () => void, index: number, dimmed = false) =>
     <button key={value} type="button" aria-pressed={active} onClick={action} disabled={busy}
       className={'flex min-h-[42px] w-full items-center gap-2 rounded-full border-2 px-3 py-2 text-left text-[12px] font-semibold leading-snug transition-colors duration-150 ' + (active ? 'border-[#b90a3c] bg-white text-[#b90a3c] ring-[3px] ring-[#ffd100]' : dimmed ? 'border-[#e1e1e5] bg-[#dedee3] text-[#74747e] hover:bg-[#f0f0f2]' : 'border-white bg-white text-[#b90a3c] hover:bg-[#fff0f5]')}>
@@ -160,7 +160,7 @@ export default function SurveyPage({ status, token }: { status: SurveyStatus; to
           {step === 2 && reason && freezeReasons.includes(reason) && <p className="mt-2 text-[11px] leading-relaxed text-[#7a8299]">{t('*Memilih "Ya" hanya mencatat minat kamu. Tim kami akan menghubungi kamu untuk penawaran ini. Layanan dan tagihan tidak otomatis dicutikan. S&K berlaku.')}</p>}
           <div className="mt-3 space-y-2 rounded-2xl bg-[#ed174c] p-3">
             {step === 1 && REASONS.map((item, i) => choice(item.id, reasonLabels[item.title]?.[language] || t(item.title), reason === item.id, () => choose(item.id), i, reason !== null && reason !== item.id))}
-            {step === 1 && <div className="rounded-xl bg-white p-3"><label htmlFor="other-reason" className="mb-2 block text-xs font-bold text-[#30202a]">{t("Ceritakan singkat di sini (opsional)")}</label><textarea id="other-reason" className={inputStyle} rows={3} maxLength={500} value={answers.other} onChange={e => set('other', e.target.value)} placeholder={t("Ceritakan singkat di sini (opsional)")} /><p className="mt-1 text-right text-xs text-[#7a8299]">{answers.other.length}/500</p></div>}
+            {step === 1 && reason === 'other' && <div className="rounded-xl bg-white p-3"><label htmlFor="other-reason" className="mb-2 block text-xs font-bold text-[#30202a]">{t("Ceritakan singkat di sini (opsional)")}</label><textarea id="other-reason" className={inputStyle} rows={3} maxLength={500} value={answers.other} onChange={e => set('other', e.target.value)} placeholder={t("Ceritakan singkat di sini (opsional)")} /><p className="mt-1 text-right text-xs text-[#7a8299]">{answers.other.length}/500</p></div>}
             {step === 2 && reason === 'moving_location' && <div className="rounded-xl bg-white p-3"><label htmlFor="moving-location" className="mb-2 block text-xs font-bold text-[#30202a]">{t('Lokasi atau alamat baru')}</label><textarea id="moving-location" className={inputStyle} rows={3} maxLength={500} value={answers.location} onChange={e => set('location', e.target.value)} placeholder={t('Masukkan lokasi tujuan pindah...')} required minLength={3} /><p className="mt-1 text-right text-xs text-[#7a8299]">{answers.location.length}/500</p></div>}
             {step === 2 && reason === 'network_issue' && ['Ya', 'Tidak'].map((v, i) => choice(v, t(v === 'Ya' ? 'Ya, saya butuh bantuan' : 'Tidak, terima kasih'), answers.ticket === v, () => set('ticket', v), i, !!answers.ticket && answers.ticket !== v))}
             {step === 2 && reason !== null && freezeReasons.includes(reason) && ['Ya', 'Tidak'].map((v, i) => choice(v, t(v === 'Ya' ? 'Ya, saya mau info Cuti Berlangganan' : 'Tidak, terima kasih'), answers.freeze === v, () => set('freeze', v), i, !!answers.freeze && answers.freeze !== v))}

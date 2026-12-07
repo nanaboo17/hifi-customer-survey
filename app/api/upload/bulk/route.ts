@@ -177,13 +177,13 @@ export async function POST(req: NextRequest) {
    for(const c of claimed.out_customers) customerMap.set(c.customer_id.trim(),{customer_id:c.customer_id.trim(),customer_name:c.customer_name.trim(),phone_number:normalizePhone(c.phone_number)!})
    const ids=[...customerMap.keys()]
    // Keep each IN filter small enough for PostgREST URLs and its configured row cap.
-   const latest=new Map<string,{customer_id:string;phone_number:string;token_ciphertext:string|null;expires_at:string;revoked_at:string|null}>()
+   const latest=new Map<string,{id:string;customer_name:string|null;customer_id:string;phone_number:string;token_ciphertext:string|null;expires_at:string;revoked_at:string|null}>()
    for(let offset=0;offset<ids.length;offset+=100){
     const group=ids.slice(offset,offset+100)
     let page=0
     while(true){
      const {data:past,error:lookupError}=await db.from('survey_invitations')
-      .select('customer_id,phone_number,token_ciphertext,expires_at,revoked_at')
+      .select('id,customer_name,customer_id,phone_number,token_ciphertext,expires_at,revoked_at')
       .in('customer_id',group).order('created_at',{ascending:false})
       .range(page*1000,page*1000+999)
      if(lookupError)throw Error(lookupError.message)
@@ -194,7 +194,7 @@ export async function POST(req: NextRequest) {
    }
    let created=0,reused=0,skipped=0
    const errors:string[]=[],rows:string[]=[]
-   const fresh:{customer_id:string;phone_number:string;token_hash:string;token_ciphertext:string;expires_at:string}[]=[]
+   const fresh:{customer_id:string;customer_name:string;phone_number:string;token_hash:string;token_ciphertext:string;expires_at:string}[]=[]
    const freshTokens=new Map<string,string>()
    for(const [id,c] of customerMap) {
     const old=latest.get(id)
@@ -202,12 +202,13 @@ export async function POST(req: NextRequest) {
      if(old.phone_number!==c.phone_number||old.revoked_at||Date.parse(old.expires_at)<=Date.now()||!old.token_ciphertext) {
       errors.push(id+': existing invitation cannot be re-exported');skipped++;continue
      }
+     if(!old.customer_name){const {error:nameError}=await db.from('survey_invitations').update({customer_name:c.customer_name}).eq('id',old.id).is('customer_name',null);if(nameError)throw Error('Customer name update: '+nameError.code)}
      try {rows.push(rowCsv(c,c.phone_number,decrypt(old.token_ciphertext),job.header_image_url));reused++}
      catch {errors.push(id+': token cannot be decrypted');skipped++}
      continue
     }
     const token=randomBytes(32).toString('base64url')
-    fresh.push({customer_id:id,phone_number:c.phone_number,token_hash:createHash('sha256').update(token).digest('hex'),token_ciphertext:encrypt(token),expires_at:new Date(Date.now()+14*86400000).toISOString()})
+    fresh.push({customer_id:id,customer_name:c.customer_name,phone_number:c.phone_number,token_hash:createHash('sha256').update(token).digest('hex'),token_ciphertext:encrypt(token),expires_at:new Date(Date.now()+14*86400000).toISOString()})
     freshTokens.set(id,token)
    }
    for(let i=0;i<fresh.length;i+=100){

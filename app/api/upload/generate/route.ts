@@ -19,7 +19,7 @@ export async function POST(req:NextRequest){
  const set=new Map<string,{phone:string;name:string}>()
  for(const r of b.customers){const id=typeof r.customer_id==='string'?r.customer_id.trim():'';const name=typeof r.customer_name==='string'?r.customer_name.trim():'';const p=typeof r.phone_number==='string'?phone(r.phone_number):null;if(!id||id.length>100||!name||name.length>150||!p)return NextResponse.json({error:'Customer ID, nama, atau nomor telepon tidak valid.'},{status:400,headers:h});if(set.has(id)&&set.get(id)!.phone!==p)return NextResponse.json({error:'Duplicate ID dengan nomor berbeda: '+id},{status:400,headers:h});set.set(id,{phone:p,name})}
  const db=getSupabaseAdmin();if(!db)return NextResponse.json({error:'Variabel Cloudflare Worker belum tersedia: '+missingSupabaseSettings().join(', ')+'. Periksa Runtime Variables and Secrets, bukan Build Variables.'},{status:503,headers:h})
- const {data,error}=await db.from('survey_invitations').select('customer_id,phone_number,token_ciphertext,expires_at,revoked_at').in('customer_id',[...set.keys()]).order('created_at',{ascending:false})
+ const {data,error}=await db.from('survey_invitations').select('customer_id,phone_number,token_ciphertext,expires_at,revoked_at').in('customer_id',[...set.keys()]).eq('is_internal',false).order('created_at',{ascending:false})
  if(error)throw Error('Lookup '+error.code)
  const previous=new Map<string,NonNullable<typeof data>[number]>()
  for(const r of data||[])if(!previous.has(r.customer_id))previous.set(r.customer_id,r)

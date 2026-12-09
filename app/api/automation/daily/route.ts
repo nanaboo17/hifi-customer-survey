@@ -49,7 +49,7 @@ export async function POST(req:NextRequest){
     return NextResponse.json({job_id:previous.id,status:previous.status,existing:true},{headers:noStore})
    }
    const {data,error}=await db.from('hifi_bulk_jobs').insert({
-    file_name:'hifi_low_usage_'+day+'.csv',header_image_url:image,total_customers:count,
+    file_name:'cvm_hifi_low_usage_'+day+'.csv',header_image_url:image,total_customers:count,
     total_batches:Math.ceil(count/500),campaign_date:day,source:'bigquery'
    }).select('id,status').single()
    if(error?.code==='23505'){

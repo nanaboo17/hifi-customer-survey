@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { getSupabaseAdmin } from '@/lib/supabase-admin'
-import { staff, originOK, encrypt, decrypt } from '@/lib/upload-security'
+import { staff, originOK, encrypt, decrypt, internalCampaignToken } from '@/lib/upload-security'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -85,10 +85,24 @@ export async function GET(req: NextRequest) {
     .eq('job_id',job).gte('batch_index',part*50).lt('batch_index',(part+1)*50).order('batch_index')
    if (error) throw Error(error.message)
    if (!batches || batches.length !== Math.min(50,head.total_batches-part*50) || batches.some(x=>x.status!=='done')) return fail('Hasil ekspor belum lengkap',409)
+   const internalRows:string[]=[]
+   if(mode==='export' && part===0){
+    const {data:recipients,error:recipientError}=await db.from('hifi_internal_recipients').select('customer_id,customer_name,phone_number').order('customer_id')
+    if(recipientError)throw Error('Internal recipient lookup: '+recipientError.code)
+    const invitations=(recipients||[]).map((c:Customer)=>{
+     const token=internalCampaignToken(job,c.customer_id)
+     return {c,token,record:{...c,is_internal:true,token_hash:createHash('sha256').update(token).digest('hex'),token_ciphertext:encrypt(token),expires_at:new Date(Date.now()+14*86400000).toISOString()}}
+    })
+    if(invitations.length){
+     const {error:inviteError}=await db.from('survey_invitations').upsert(invitations.map(x=>x.record),{onConflict:'token_hash',ignoreDuplicates:true})
+     if(inviteError)throw Error('Internal invitation creation: '+inviteError.code)
+     for(const x of invitations)internalRows.push(rowCsv(x.c,x.c.phone_number,x.token,head.header_image_url))
+    }
+   }
    const content = mode==='errors'
     ? '\uFEFFbatch,reason\r\n'+batches.flatMap(b=>(Array.isArray(b.errors)?b.errors:[]).map((e:string)=>[String(b.batch_index+1),e].map(quoted).join(','))).join('\r\n')+'\r\n'
-    : '\uFEFF'+KATA_HEADER+'\r\n'+batches.map(b=>b.csv?normalizeKataCsv(decrypt(b.csv)):'').filter(Boolean).join('\r\n')+'\r\n'
-   const prefix=mode==='errors'?'skipped_hifi':'kata_hifi'
+    : '\uFEFF'+KATA_HEADER+'\r\n'+[...batches.map(b=>b.csv?normalizeKataCsv(decrypt(b.csv)):''),...internalRows].filter(Boolean).join('\r\n')+'\r\n'
+   const prefix=mode==='errors'?'skipped_hifi':'cvm_kata_hifi'
    return new NextResponse(content,{headers:{'Content-Type':'text/csv; charset=utf-8','Cache-Control':'no-store','Content-Disposition':`attachment; filename="${prefix}_${job.slice(0,8)}_part_${String(part+1).padStart(2,'0')}.csv"`}})
   }
   const {data: batches,error} = await db.from('hifi_bulk_batches')
@@ -184,7 +198,7 @@ export async function POST(req: NextRequest) {
     while(true){
      const {data:past,error:lookupError}=await db.from('survey_invitations')
       .select('id,customer_name,customer_id,phone_number,token_ciphertext,expires_at,revoked_at')
-      .in('customer_id',group).order('created_at',{ascending:false})
+      .in('customer_id',group).eq('is_internal',false).order('created_at',{ascending:false})
       .range(page*1000,page*1000+999)
      if(lookupError)throw Error(lookupError.message)
      for(const item of past||[])if(!latest.has(item.customer_id))latest.set(item.customer_id,item)

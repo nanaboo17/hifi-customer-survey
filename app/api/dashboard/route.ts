@@ -51,7 +51,7 @@ export async function GET(req:NextRequest) {
    db.from('hifi_bulk_jobs').select('id,file_name,created_at,campaign_date,source,total_customers,total_batches,status').eq('campaign_date',sourceDate).eq('source','bigquery').order('created_at',{ascending:false}).limit(100),
    db.from('hifi_bulk_jobs').select('id,file_name,created_at,campaign_date,source,total_customers,total_batches,status').is('campaign_date',null).gte('created_at',start).lt('created_at',end).order('created_at',{ascending:false}).limit(100),
    db.from('survey_responses').select('id',{head:true,count:'exact'}).gte('submitted_at',start).lt('submitted_at',end),
-   db.from('survey_responses').select('submitted_at,selected_reason,additional_reason,optional_comment,survey_invitations!inner(customer_id,customer_name)').gte('submitted_at',start).lt('submitted_at',end).order('submitted_at',{ascending:false}).limit(20),
+   db.from('survey_responses').select('submitted_at,selected_reason,additional_reason,optional_comment,survey_invitations!inner(customer_id,customer_name,phone_number)').gte('submitted_at',start).lt('submitted_at',end).order('submitted_at',{ascending:false}).limit(20),
   ])
   if(dailyJobs.error)throw Error(dailyJobs.error.message)
   if(manualJobs.error)throw Error(manualJobs.error.message)
@@ -62,14 +62,15 @@ export async function GET(req:NextRequest) {
    date,
    source_date:sourceDate,
    date_semantics:{campaigns:'Selected date is campaign run date (WIB); automated campaigns use H-1 as BigQuery data date',responses:'Submitted on selected date (WIB)'},
-   campaigns:(jobs.data||[]).map(x=>({...x,export_parts:Math.ceil(x.total_batches/50)})),
+   campaigns:(jobs.data||[]).map(x=>({...x,file_name:x.file_name.startsWith('cvm_')?x.file_name:'cvm_'+x.file_name,export_parts:Math.ceil(x.total_batches/50)})),
    campaigns_truncated:(dailyJobs.data||[]).length===100||(manualJobs.data||[]).length===100,
    response_count:answers.count||0,
    response_parts:Math.ceil((answers.count||0)/1000),
    recent_answers:(preview.data||[]).map(x=>({
     submitted_at:x.submitted_at,selected_reason:x.selected_reason,additional_reason:x.additional_reason,optional_comment:x.optional_comment,
     customer_id:(Array.isArray(x.survey_invitations)?x.survey_invitations[0]:x.survey_invitations)?.customer_id||'',
-    customer_name:(Array.isArray(x.survey_invitations)?x.survey_invitations[0]:x.survey_invitations)?.customer_name||''
+    customer_name:(Array.isArray(x.survey_invitations)?x.survey_invitations[0]:x.survey_invitations)?.customer_name||'',
+    phone_number:(Array.isArray(x.survey_invitations)?x.survey_invitations[0]:x.survey_invitations)?.phone_number||''
    }))
   },{headers:noStore})
  }catch(e){console.error('Dashboard error:',e);return respondError('Unable to load dashboard. Check database schema and Worker logs.')}

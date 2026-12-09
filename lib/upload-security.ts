@@ -13,3 +13,6 @@ export function originOK(req:NextRequest){return req.headers.get('origin')===req
 function key(){const x=Buffer.from(setting('SURVEY_LINK_ENCRYPTION_KEY'),'base64');if(x.length!==32)throw Error('Invalid encryption key');return x}
 export function encrypt(t:string){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(),iv);const out=Buffer.concat([c.update(t,'utf8'),c.final()]);return [iv.toString('base64url'),c.getAuthTag().toString('base64url'),out.toString('base64url')].join('.')}
 export function decrypt(t:string){const [i,a,v]=t.split('.');const c=createDecipheriv('aes-256-gcm',key(),Buffer.from(i,'base64url'));c.setAuthTag(Buffer.from(a,'base64url'));return Buffer.concat([c.update(Buffer.from(v,'base64url')),c.final()]).toString()}
+
+// Stable, unguessable per-campaign internal invitation token; never expose signing secrets.
+export function internalCampaignToken(jobId:string,customerId:string){return createHmac('sha256',key()).update('hifi-internal-v1:'+jobId+':'+customerId).digest('base64url')}

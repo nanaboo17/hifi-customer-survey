@@ -43,7 +43,7 @@ export async function GET(req:NextRequest) {
      invitation?.customer_id||'',invitation?.customer_name||'',invitation?.phone_number||'',response.selected_reason,response.additional_reason||'',response.optional_comment||''].map(csv).join(','))
    }
    return new NextResponse('\uFEFF'+lines.join('\r\n')+'\r\n',{
-    headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="hifi_answers_${date}_part_${part+1}.csv"`,'Cache-Control':'no-store'}
+    headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="cvm_hifi_answers_${date}_part_${part+1}.csv"`,'Cache-Control':'no-store'}
    })
   }
   if(mode!=='summary')return respondError('Unknown mode',400)
